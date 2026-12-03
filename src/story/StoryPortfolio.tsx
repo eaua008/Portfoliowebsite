@@ -5,7 +5,7 @@ import Navbar from '../components/Navbar';
 import Scene from './Scene';
 import { STORY_SECTIONS } from './MangaSections';
 import { buildStops } from './stops';
-import { scrollState, startScrollTracking, stopScrollTracking } from './scrollState';
+import { scrollState, scrollToY, startScrollTracking, stopScrollTracking } from './scrollState';
 
 function useNarrow() {
   const [narrow, setNarrow] = useState(() => window.innerWidth < 768);
@@ -39,7 +39,7 @@ function useActiveStop() {
 
 const scrollToId = (id: string) => {
   const el = document.getElementById(id);
-  if (el) window.scrollTo({ top: el.offsetTop, behavior: 'smooth' });
+  if (el) scrollToY(el.offsetTop);
 };
 
 function HeroCard() {
@@ -105,7 +105,7 @@ export default function StoryPortfolio({ onExit }: { onExit: () => void }) {
       {/* The 3D world. It ignores the pointer except on the panels themselves, so the page scrolls normally. */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <Canvas
-          dpr={[1, 1.5]}
+          dpr={[1, 1.25]}
           camera={{ position: [0, 0, 10], fov: 46, near: 0.1, far: 90 }}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
           style={{ pointerEvents: 'none' }}

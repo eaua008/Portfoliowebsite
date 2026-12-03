@@ -40,7 +40,7 @@ function CameraRig({ count, narrow }: { count: number; narrow: boolean }) {
     const s = Math.min(Math.max(scrollState.smoothStop, 0), count - 1);
     const k = Math.min(Math.floor(s), Math.max(count - 2, 0));
     const f = s - k;
-    const e = count > 1 ? smoothstep(0.18, 0.82, f) : 0;
+    const e = count > 1 ? smoothstep(0, 1, f) : 0;
 
     const idx = [k - 1, k, k + 1, k + 2].map((i) => Math.min(Math.max(i, 0), count - 1));
     idx.forEach((i, j) => curve.points[j].copy(restPoint(i, aspect, fov, narrow)));
@@ -248,7 +248,7 @@ function DecorPanels({ count }: { count: number }) {
       const { center, yaw } = stopPose(k);
       const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const back = stopNormal(yaw).multiplyScalar(-1);
-      for (let j = 0; j < 4; j++) {
+      for (let j = 0; j < 3; j++) {
         const n = k * 10 + j;
         const side = j % 2 === 0 ? -1 : 1;
         const w = 1.8 + rand(n) * 3;
@@ -289,8 +289,8 @@ function Shards({ count }: { count: number }) {
   const group = useRef<THREE.Group>(null);
   const shards = useMemo(
     () =>
-      Array.from({ length: count * 9 }, (_, i) => {
-        const k = Math.floor(i / 9);
+      Array.from({ length: count * 5 }, (_, i) => {
+        const k = Math.floor(i / 5);
         const { center } = stopPose(k);
         return {
           key: i,
@@ -368,17 +368,21 @@ function StopContent({
   const { center, yaw } = stopPose(stop.index);
 
   // fade stops in as the camera arrives and out as it leaves (HTML always draws over WebGL)
+  const lastOpacity = useRef(-1);
   useFrame(() => {
     const d = stop.index - scrollState.smoothStop;
     const o = d <= 0 ? 1 + d * 1.6 : 1 - (d - 0.15) * 1.6;
-    const op = Math.min(1, Math.max(0, o));
-    for (const el of [ref.current, titleRef.current]) {
-      if (!el) continue;
-      el.style.opacity = String(op);
-      el.style.visibility = op <= 0.01 ? 'hidden' : 'visible';
+    const op = Math.round(Math.min(1, Math.max(0, o)) * 50) / 50;
+    if (op === lastOpacity.current) return; // only touch the DOM when it changes
+    lastOpacity.current = op;
+    for (const node of [ref.current, titleRef.current]) {
+      if (!node) continue;
+      node.style.opacity = String(op);
+      node.style.visibility = op === 0 ? 'hidden' : 'visible';
     }
   });
-  const section = STORY_SECTIONS.find((s) => s.id === stop.sectionId);
+
+  const section = STORY_SECTIONS.find((sec) => sec.id === stop.sectionId);
   const isHero = stop.index === 0;
 
   // measure the rendered panels so the camera can frame them
@@ -413,8 +417,8 @@ function StopContent({
     <group position={center} rotation={[0, yaw, 0]}>
       {isHero && <MangaPortrait position={narrow ? [0, 2.6, 0.2] : [3.4, 0, 0.2]} scale={narrow ? 0.78 : 1} />}
 
-      {section && stop.sectionStart && (
-        <Html transform center distanceFactor={DISTANCE_FACTOR * 2.2} position={[0, 0, -6]} pointerEvents="none" zIndexRange={[1, 0]} style={{ display: visible ? 'block' : 'none' }}>
+      {visible && section && stop.sectionStart && (
+        <Html transform center distanceFactor={DISTANCE_FACTOR * 2.2} position={[0, 0, -6]} pointerEvents="none" zIndexRange={[1, 0]} style={{ willChange: 'transform' }}>
           <div ref={titleRef} className="world-title select-none" aria-hidden="true">
             <div className="world-title-ep">Episode {section.ep}</div>
             <div className="world-title-text">{section.title}</div>
@@ -423,6 +427,7 @@ function StopContent({
         </Html>
       )}
 
+      {visible && (
       <Html
         transform
         center
@@ -430,7 +435,7 @@ function StopContent({
         position={textOffset}
         pointerEvents={active ? 'auto' : 'none'}
         zIndexRange={[active ? 100 : 50, 10]}
-        style={{ display: visible ? 'block' : 'none' }}
+        style={{ willChange: 'transform' }}
       >
         <div
           ref={attach}
@@ -444,6 +449,7 @@ function StopContent({
               ))}
         </div>
       </Html>
+      )}
     </group>
   );
 }
@@ -460,7 +466,7 @@ export default function Scene({ stops, active, narrow, hero }: { stops: Stop[]; 
       <DecorPanels count={stops.length} />
       <Shards count={stops.length} />
       {stops.map((s) => (
-        <StopContent key={s.key} stop={s} active={s.index === active} visible={Math.abs(s.index - active) <= 2} narrow={narrow} hero={s.index === 0 ? hero : null} />
+        <StopContent key={s.key} stop={s} active={s.index === active} visible={Math.abs(s.index - active) <= 1} narrow={narrow} hero={s.index === 0 ? hero : null} />
       ))}
       <SpeedLines />
     </>

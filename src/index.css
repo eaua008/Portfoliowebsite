@@ -17,8 +17,10 @@
 }
 
 /* Base resets & Customizations */
-html {
+html:not(.lenis) {
   scroll-behavior: smooth;
+}
+html {
   background-color: var(--color-anime-black);
 }
 
