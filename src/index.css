@@ -221,3 +221,18 @@ body {
 .shutter-reveal:hover::after {
   transform: translateX(101%);
 }
+
+/* ---------- Immersive 3D room ---------- */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Sections shown inside the 3D room's side panel need less vertical air */
+.immersive-panel > section {
+  padding-top: 3.5rem;
+  padding-bottom: 3.5rem;
+  min-height: 0;
+}
