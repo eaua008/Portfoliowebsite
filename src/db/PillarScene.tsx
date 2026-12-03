@@ -7,9 +7,10 @@ import { scrollState } from './scrollState';
 import { DISTANCE_FACTOR, PX_TO_WORLD, stopSizes, type Stop } from './stops';
 
 /*
- * "Clock hall": a still, night-blue hall of monoliths on a mirror floor, with a
- * giant clock behind. The camera never zooms or turns. Scrolling moves time:
- * each section is an hour on the clock and the hands sweep to it.
+ * "Pillar worlds": each section is a monolith pillar rising out of a mirror
+ * floor. Scrolling sinks the current pillar and raises the next, and the world
+ * around it changes with it: sky, light and a centrepiece (clock, planet,
+ * lattice, gate, halo). The camera never zooms or turns.
  */
 
 const BG = '#070917';
@@ -18,6 +19,16 @@ const FOV_NARROW = 58;
 const CAM_D = 11;
 const FLOOR_Y = -5;
 const GLOW = '#e4dcff';
+
+/* Materials that take the current world's glow colour. */
+const glowMats = new Set<THREE.MeshBasicMaterial>();
+const regGlow = (m: THREE.MeshBasicMaterial | null) => {
+  if (m) glowMats.add(m);
+};
+const skyMats = new Set<THREE.MeshBasicMaterial>();
+const regSky = (m: THREE.MeshBasicMaterial | null) => {
+  if (m) skyMats.add(m);
+};
 
 const rand = (n: number) => {
   const x = Math.sin(n * 91.37) * 10000;
@@ -298,11 +309,11 @@ function OrbitRings() {
     <group position={[0, -1.2, -12]} rotation={[Math.PI / 2 - 0.22, 0.12, 0]}>
       <mesh ref={a}>
         <torusGeometry args={[13, 0.045, 8, 200, Math.PI * 1.35]} />
-        <meshBasicMaterial color={GLOW} toneMapped={false} transparent opacity={0.9} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} transparent opacity={0.55} />
       </mesh>
       <mesh ref={b} scale={0.72}>
         <torusGeometry args={[13, 0.04, 8, 200, Math.PI * 0.9]} />
-        <meshBasicMaterial color={GLOW} toneMapped={false} transparent opacity={0.5} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} transparent opacity={0.5} />
       </mesh>
     </group>
   );
@@ -337,7 +348,7 @@ function FloorCircles() {
   const ring = (r: number, w: number, o: number) => (
     <mesh key={r}>
       <ringGeometry args={[r, r + w, 160]} />
-      <meshBasicMaterial color={GLOW} toneMapped={false} transparent opacity={o} />
+      <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} transparent opacity={o} />
     </mesh>
   );
   return (
@@ -349,7 +360,7 @@ function FloorCircles() {
         {ring(15, 0.05, 0.22)}
         <mesh>
           <planeGeometry args={[21, 21]} />
-          <meshBasicMaterial map={runes} transparent opacity={0.28} toneMapped={false} depthWrite={false} />
+          <meshBasicMaterial ref={regGlow} map={runes} transparent opacity={0.28} toneMapped={false} depthWrite={false} />
         </mesh>
       </group>
     </group>
@@ -382,9 +393,9 @@ function SkyGlow() {
     c.width = c.height = 512;
     const g = c.getContext('2d')!;
     const grad = g.createRadialGradient(256, 300, 10, 256, 300, 256);
-    grad.addColorStop(0, 'rgba(120,118,220,0.85)');
-    grad.addColorStop(0.45, 'rgba(60,62,150,0.45)');
-    grad.addColorStop(1, 'rgba(7,9,23,0)');
+    grad.addColorStop(0, 'rgba(255,255,255,0.85)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.35)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 512);
     const t = new THREE.CanvasTexture(c);
@@ -394,24 +405,8 @@ function SkyGlow() {
   return (
     <mesh position={[0, 4, -95]}>
       <planeGeometry args={[260, 150]} />
-      <meshBasicMaterial map={tex} transparent fog={false} toneMapped={false} depthWrite={false} />
+      <meshBasicMaterial ref={regSky} map={tex} transparent fog={false} toneMapped={false} depthWrite={false} />
     </mesh>
-  );
-}
-
-function Pedestal() {
-  return (
-    <group position={[0, FLOOR_Y, -12]}>
-      <mesh position={[0, 2.2, 0]}>
-        <boxGeometry args={[1.8, 4.4, 1.8]} />
-        <meshStandardMaterial color="#3a3d66" emissive="#1a1b38" metalness={0.4} roughness={0.4} />
-      </mesh>
-      <mesh position={[0, 4.42, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[1.8, 1.8]} />
-        <meshBasicMaterial color={GLOW} toneMapped={false} transparent opacity={0.6} />
-      </mesh>
-      <pointLight position={[0, 5.5, 0]} color="#cbbcff" intensity={14} distance={14} />
-    </group>
   );
 }
 
@@ -430,7 +425,7 @@ function Portrait({ position, scale }: { position: [number, number, number]; sca
     <group ref={group} position={position} scale={scale}>
       <mesh position={[0, 0, -0.03]}>
         <planeGeometry args={[3.16, 4.16]} />
-        <meshBasicMaterial color={GLOW} transparent opacity={0.45} toneMapped={false} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} transparent opacity={0.45} toneMapped={false} />
       </mesh>
       <mesh position={[0, 0, -0.02]}>
         <planeGeometry args={[3.08, 4.08]} />
@@ -444,25 +439,271 @@ function Portrait({ position, scale }: { position: [number, number, number]; sca
   );
 }
 
-function StopContent({ stop, active, visible, narrow, hero }: { stop: Stop; active: boolean; visible: boolean; narrow: boolean; hero: ReactNode }) {
+/* ------------------------------------------------------------------ */
+/* Worlds: every section opens its own world around its pillar           */
+/* ------------------------------------------------------------------ */
+interface World {
+  piece: number; // which centrepiece rises behind the pillar
+  sky: string;
+  fog: string;
+  glow: string;
+  light: string;
+  haze: string;
+}
+
+const WORLDS: World[] = [
+  { piece: 0, sky: '#070917', fog: '#12163a', glow: '#e4dcff', light: '#b9aaff', haze: '#7876dc' }, // overview: the clock
+  { piece: 1, sky: '#040a18', fog: '#0b1c3c', glow: '#d2e8ff', light: '#78a8ff', haze: '#4a7ad8' }, // about: a ringed planet
+  { piece: 2, sky: '#03100f', fog: '#08282a', glow: '#c8fff4', light: '#4fd8c8', haze: '#2c9e96' }, // skills: a crystal lattice
+  { piece: 3, sky: '#120810', fog: '#2a1424', glow: '#ffe0cf', light: '#ff9a86', haze: '#c0506a' }, // projects: a gate at dusk
+  { piece: 4, sky: '#0c0617', fog: '#211038', glow: '#f1d9ff', light: '#cf8cff', haze: '#8a4ad0' }, // experience: a gyroscope halo
+  { piece: 0, sky: '#0b0d18', fog: '#22203a', glow: '#fff1d2', light: '#ffcf86', haze: '#b08a4a' }, // education: the golden clock
+  { piece: 1, sky: '#050816', fog: '#0f1a36', glow: '#e0f0ff', light: '#9ad0ff', haze: '#5a8ad0' }, // contact
+];
+const SECTION_WORLD: Record<string, number> = { about: 1, skills: 2, projects: 3, experience: 4, education: 5, contact: 6 };
+const worldOf = (stop: Stop | undefined) => (stop?.sectionId ? SECTION_WORLD[stop.sectionId] ?? 0 : 0);
+
+/** How far each centrepiece has risen (0 hidden below the floor, 1 fully up). */
+const pieceWeights = [1, 0, 0, 0, 0];
+const worldLights = new Set<THREE.PointLight>();
+const regLight = (l: THREE.PointLight | null) => {
+  if (l) worldLights.add(l);
+};
+
+const ease = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
+
+function WorldDirector({ stops }: { stops: Stop[] }) {
+  const { scene } = useThree();
+  const c = useMemo(() => ({ a: new THREE.Color(), b: new THREE.Color() }), []);
+  const parsed = useMemo(
+    () =>
+      WORLDS.map((w) => ({
+        sky: new THREE.Color(w.sky),
+        fog: new THREE.Color(w.fog),
+        glow: new THREE.Color(w.glow),
+        light: new THREE.Color(w.light),
+        haze: new THREE.Color(w.haze),
+      })),
+    [],
+  );
+  useFrame(() => {
+    const s = Math.min(Math.max(scrollState.smoothStop, 0), stops.length - 1);
+    const k = Math.floor(s);
+    const t = ease((s - k - 0.15) / 0.7);
+    const A = parsed[worldOf(stops[k])];
+    const B = parsed[worldOf(stops[Math.min(k + 1, stops.length - 1)])];
+    const mix = (key: 'sky' | 'fog' | 'glow' | 'light' | 'haze', out: THREE.Color) => out.copy(A[key]).lerp(B[key], t);
+
+    if (scene.background instanceof THREE.Color) mix('sky', scene.background);
+    if (scene.fog) mix('fog', (scene.fog as THREE.Fog).color);
+    mix('glow', c.a);
+    glowMats.forEach((m) => m.color.copy(c.a));
+    mix('haze', c.b);
+    skyMats.forEach((m) => m.color.copy(c.b));
+    mix('light', c.a);
+    worldLights.forEach((l) => l.color.copy(c.a));
+
+    pieceWeights.fill(0);
+    pieceWeights[WORLDS[worldOf(stops[k])].piece] += 1 - t;
+    pieceWeights[WORLDS[worldOf(stops[Math.min(k + 1, stops.length - 1)])].piece] += t;
+  });
+  return null;
+}
+
+/** Raises a centrepiece out of the mirror floor while its world is open. */
+function Riser({ piece, y, children }: { piece: number; y: number; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const w = useRef(piece === 0 ? 1 : 0);
+  useFrame((_, dt) => {
+    w.current += (pieceWeights[piece] - w.current) * Math.min(1, dt * 4);
+    if (!g.current) return;
+    g.current.position.y = y - (1 - ease(w.current)) * 30;
+    g.current.visible = w.current > 0.005;
+  });
+  return (
+    <group ref={g} position={[0, y, -46]}>
+      {children}
+    </group>
+  );
+}
+
+function Planet() {
+  const g = useRef<THREE.Group>(null);
+  useFrame((_, dt) => {
+    if (g.current) g.current.rotation.y += dt * 0.05;
+  });
+  return (
+    <group ref={g} rotation={[0.35, 0, 0.2]}>
+      <mesh>
+        <sphereGeometry args={[7, 64, 64]} />
+        <meshStandardMaterial color="#3c4677" metalness={0.4} roughness={0.5} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[11, 0.08, 8, 200]} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} transparent opacity={0.85} />
+      </mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[12, 14.5, 160]} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} transparent opacity={0.12} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+function Lattice() {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const pts = useMemo(() => {
+    const out: THREE.Vector3[] = [];
+    for (let x = -4; x <= 4; x++)
+      for (let y = -4; y <= 4; y++)
+        for (let z = -4; z <= 4; z++) {
+          const r = Math.hypot(x, y, z);
+          if (r > 2.6 && r < 4.3 && rand(x * 13 + y * 7 + z * 3) > 0.35) out.push(new THREE.Vector3(x * 1.7, y * 1.7, z * 1.7));
+        }
+    return out;
+  }, []);
+  useEffect(() => {
+    const m = new THREE.Matrix4();
+    pts.forEach((p, i) => {
+      m.makeTranslation(p.x, p.y, p.z);
+      ref.current?.setMatrixAt(i, m);
+    });
+    if (ref.current) ref.current.instanceMatrix.needsUpdate = true;
+  }, [pts]);
+  const g = useRef<THREE.Group>(null);
+  useFrame((_, dt) => {
+    if (g.current) {
+      g.current.rotation.y += dt * 0.12;
+      g.current.rotation.x += dt * 0.04;
+    }
+  });
+  return (
+    <group ref={g}>
+      <instancedMesh ref={ref} args={[undefined, undefined, pts.length]}>
+        <boxGeometry args={[0.55, 0.55, 0.55]} />
+        <meshStandardMaterial color="#5e7f8a" metalness={0.6} roughness={0.25} />
+      </instancedMesh>
+      <mesh>
+        <icosahedronGeometry args={[2, 0]} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} wireframe />
+      </mesh>
+    </group>
+  );
+}
+
+function Gate() {
+  const ring = useRef<THREE.Mesh>(null);
+  useFrame((_, dt) => {
+    if (ring.current) ring.current.rotation.z += dt * 0.15;
+  });
+  const stone = <meshStandardMaterial color="#3e3550" metalness={0.4} roughness={0.45} />;
+  return (
+    <group>
+      {[-8, 8].map((x) => (
+        <mesh key={x} position={[x, -2, 0]}>
+          <boxGeometry args={[2.4, 22, 2.4]} />
+          {stone}
+        </mesh>
+      ))}
+      <mesh position={[0, 9.6, 0]}>
+        <boxGeometry args={[20, 2, 2.6]} />
+        {stone}
+      </mesh>
+      <mesh ref={ring} position={[0, 0, 0]}>
+        <torusGeometry args={[6, 0.07, 8, 160, Math.PI * 1.6]} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0, -0.5]}>
+        <circleGeometry args={[5.8, 64]} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} transparent opacity={0.08} />
+      </mesh>
+    </group>
+  );
+}
+
+function Halo() {
+  const rings = useRef<(THREE.Mesh | null)[]>([]);
+  useFrame((_, dt) => {
+    rings.current.forEach((r, i) => {
+      if (!r) return;
+      r.rotation.x += dt * (0.1 + i * 0.06);
+      r.rotation.y += dt * (0.07 - i * 0.03);
+    });
+  });
+  return (
+    <group>
+      {[10, 7.6, 5.2].map((r, i) => (
+        <mesh key={r} ref={(m) => (rings.current[i] = m)}>
+          <torusGeometry args={[r, 0.16, 12, 160]} />
+          <meshStandardMaterial color="#6b6390" metalness={0.8} roughness={0.25} />
+        </mesh>
+      ))}
+      <mesh>
+        <sphereGeometry args={[1.4, 32, 32]} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A ring of light that sweeps out across the floor while a new world opens. */
+function OpeningWave() {
+  const ref = useRef<THREE.Mesh>(null);
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(() => {
+    const f = scrollState.smoothStop - Math.floor(scrollState.smoothStop);
+    const r = 1 + ease(f) * 55;
+    if (ref.current) ref.current.scale.setScalar(r);
+    if (mat.current) mat.current.opacity = Math.sin(Math.PI * Math.min(1, Math.max(0, f))) * 0.85;
+  });
+  return (
+    <mesh ref={ref} position={[0, FLOOR_Y + 0.04, -1]} rotation={[-Math.PI / 2, 0, 0]}>
+      <ringGeometry args={[1, 1.012, 200]} />
+      <meshBasicMaterial
+        ref={(m) => {
+          mat.current = m;
+          regGlow(m);
+        }}
+        color={GLOW}
+        toneMapped={false}
+        transparent
+        opacity={0}
+      />
+    </mesh>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* A stop is a pillar: the content is carved into its face               */
+/* ------------------------------------------------------------------ */
+const RISE = 14;
+
+function PillarStop({ stop, active, visible, narrow, hero }: { stop: Stop; active: boolean; visible: boolean; narrow: boolean; hero: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const group = useRef<THREE.Group>(null);
   const isHero = stop.index === 0;
   const { size } = useThree();
   const [fit, setFit] = useState(1);
-  const baseY = narrow ? 0.3 : 0.45;
+  const [dims, setDims] = useState({ w: 6, h: 5 });
+  const baseY = narrow ? -0.2 : -0.9;
 
-  // each stop drifts up and fades as the next hour arrives; no zoom, no sideways motion
+  // the current pillar sinks back into the floor while the next one rises out of it
   const lastOpacity = useRef(-1);
   useFrame(() => {
     const d = stop.index - scrollState.smoothStop;
-    if (group.current) group.current.position.y = baseY - d * 1.6;
-    const op = Math.round(Math.min(1, Math.max(0, 1 - Math.max(0, Math.abs(d) - 0.08) * 1.9)) * 50) / 50;
+    const sink = ease(Math.abs(d) * 1.1);
+    if (group.current) {
+      group.current.position.y = baseY - sink * RISE;
+      group.current.visible = sink < 0.999;
+    }
+    const op = Math.round(Math.min(1, Math.max(0, 1 - Math.max(0, Math.abs(d) - 0.06) * 2.2)) * 50) / 50;
     if (op === lastOpacity.current || !ref.current) return;
     lastOpacity.current = op;
     ref.current.style.opacity = String(op);
     ref.current.style.visibility = op === 0 ? 'hidden' : 'visible';
-    if (group.current) group.current.visible = op > 0;
   });
 
   const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -481,10 +722,11 @@ function StopContent({ stop, active, visible, narrow, hero }: { stop: Stop; acti
         else w += 4.2;
       }
       stopSizes[stop.index] = { w, h };
+      setDims({ w, h });
       const fov = narrow ? FOV_NARROW : FOV_WIDE;
       const vh = 2 * CAM_D * Math.tan(THREE.MathUtils.degToRad(fov) / 2);
       const vw = vh * (size.width / size.height);
-      setFit(Math.min(1, (vh * (narrow ? 0.76 : 0.84)) / h, (vw * 0.9) / w));
+      setFit(Math.min(1, (vh * (narrow ? 0.66 : 0.6)) / (h + 0.9), (vw * (narrow ? 0.9 : 0.7)) / (w + 0.9)));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -492,10 +734,28 @@ function StopContent({ stop, active, visible, narrow, hero }: { stop: Stop; acti
     return () => ro.disconnect();
   }, [el, stop.index, isHero, narrow, size.width, size.height]);
 
-  const textOffset: [number, number, number] = isHero ? (narrow ? [0, -2.0, 0] : [-2.1, 0, 0]) : [0, 0, 0];
+  const textOffset: [number, number, number] = isHero ? (narrow ? [0, -2.0, 0.05] : [-2.1, 0, 0.05]) : [0, 0, 0.05];
+  const top = dims.h / 2 + 0.35;
+  const bottom = -40;
+  const pw = dims.w + 0.7;
 
   return (
-    <group ref={group} position={[0, baseY, 0]} scale={fit}>
+    <group ref={group} position={[0, baseY - RISE, 0]} scale={fit}>
+      {/* the pillar itself, reaching down through the mirror floor */}
+      <mesh position={[0, (top + bottom) / 2, -0.7]}>
+        <boxGeometry args={[pw, top - bottom, 1.36]} />
+        <meshStandardMaterial color="#2d3054" metalness={0.5} roughness={0.32} />
+      </mesh>
+      <mesh position={[0, top - 0.04, 0.0]}>
+        <boxGeometry args={[pw, 0.05, 0.04]} />
+        <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} />
+      </mesh>
+      {[-1, 1].map((sx) => (
+        <mesh key={sx} position={[(sx * pw) / 2, (top + bottom) / 2, 0.0]}>
+          <boxGeometry args={[0.04, top - bottom, 0.04]} />
+          <meshBasicMaterial ref={regGlow} color={GLOW} toneMapped={false} transparent opacity={0.55} />
+        </mesh>
+      ))}
       {isHero && <Portrait position={narrow ? [0, 2.6, 0.2] : [3.4, 0, 0.2]} scale={narrow ? 0.78 : 1} />}
       {visible && (
         <Html transform center distanceFactor={DISTANCE_FACTOR} position={textOffset} pointerEvents={active ? 'auto' : 'none'} zIndexRange={[active ? 100 : 50, 10]} style={{ willChange: 'transform' }}>
@@ -514,50 +774,60 @@ function StopContent({ stop, active, visible, narrow, hero }: { stop: Stop; acti
   );
 }
 
-export default function ChronoScene({ stops, active, narrow, hero }: { stops: Stop[]; active: number; narrow: boolean; hero: ReactNode }) {
+export default function PillarScene({ stops, active, narrow, hero }: { stops: Stop[]; active: number; narrow: boolean; hero: ReactNode }) {
   const { size } = useThree();
   const aspect = size.width / size.height;
 
-  // two big chains framing the view in the foreground, the rest hanging in the hall
   const chains = useMemo<ChainDef[]>(() => {
     const t = Math.tan(THREE.MathUtils.degToRad(narrow ? FOV_NARROW : FOV_WIDE) / 2);
     const edge = (z: number) => (CAM_D - z) * t * aspect;
     return [
-      { from: new THREE.Vector3(-edge(3) * 0.98, 7, 3), to: new THREE.Vector3(-edge(5) * 0.86, -7, 5), size: 0.55 },
-      { from: new THREE.Vector3(edge(3) * 0.98, 7, 3), to: new THREE.Vector3(edge(5) * 0.86, -7, 5), size: 0.55 },
+      { from: new THREE.Vector3(-edge(3) * (narrow ? 1.02 : 0.98), 7, 3), to: new THREE.Vector3(-edge(5) * 0.86, -7, 5), size: narrow ? 0.3 : 0.55 },
+      { from: new THREE.Vector3(edge(3) * (narrow ? 1.02 : 0.98), 7, 3), to: new THREE.Vector3(edge(5) * 0.86, -7, 5), size: narrow ? 0.3 : 0.55 },
       { from: new THREE.Vector3(-20, 26, -22), to: new THREE.Vector3(-6, FLOOR_Y, -14), size: 0.32 },
       { from: new THREE.Vector3(22, 26, -24), to: new THREE.Vector3(7, FLOOR_Y, -13), size: 0.32 },
-      { from: new THREE.Vector3(-5, 28, -30), to: new THREE.Vector3(-1.5, 14, -33), size: 0.28 },
-      { from: new THREE.Vector3(12, 28, -30), to: new THREE.Vector3(8.5, 12, -33), size: 0.28 },
     ];
   }, [aspect, narrow]);
 
+  const pieceY = narrow ? 7 : 5.5;
   return (
     <>
       <color attach="background" args={[BG]} />
       <fog attach="fog" args={['#12163a', 34, 110]} />
       <ambientLight intensity={0.5} color="#8a90c8" />
       <hemisphereLight args={['#9aa0e0', '#0a0b1a', 0.6]} />
-      <directionalLight position={[-10, 20, 10]} intensity={0.8} color="#c8c4ff" />
-      <pointLight position={[0, 6, -26]} intensity={90} distance={60} color="#b9aaff" />
-      <pointLight position={[0, 2, -60]} intensity={120} distance={70} color="#8f9cff" />
+      <directionalLight position={[-6, 14, 16]} intensity={0.9} color="#d0ccff" />
+      <pointLight ref={regLight} position={[0, 6, -26]} intensity={90} distance={60} color="#b9aaff" />
+      <pointLight ref={regLight} position={[0, 2, -60]} intensity={120} distance={70} color="#8f9cff" />
+      <pointLight ref={regLight} position={[0, 3, 6]} intensity={20} distance={18} color="#b9aaff" />
+      <WorldDirector stops={stops} />
       <CameraRig narrow={narrow} />
       <SkyGlow />
       <Stars radius={90} depth={40} count={2500} factor={3} saturation={0} fade speed={0.4} />
-      <Clock count={stops.length} position={[0, narrow ? 7 : 5.5, -46]} radius={narrow ? 11 : 13} />
-      <mesh position={[-15, 13, -40]}>
-        <sphereGeometry args={[2.6, 48, 48]} />
-        <meshStandardMaterial color="#3b3e68" metalness={0.6} roughness={0.25} />
-      </mesh>
+      <Riser piece={0} y={pieceY}>
+        <Clock count={stops.length} position={[0, 0, 0]} radius={narrow ? 11 : 13} />
+      </Riser>
+      <Riser piece={1} y={pieceY + 1}>
+        <Planet />
+      </Riser>
+      <Riser piece={2} y={pieceY}>
+        <Lattice />
+      </Riser>
+      <Riser piece={3} y={pieceY - 1}>
+        <Gate />
+      </Riser>
+      <Riser piece={4} y={pieceY}>
+        <Halo />
+      </Riser>
       <Monoliths />
       <FloatingBlocks />
       <Chains chains={chains} />
       <OrbitRings />
       <FloorCircles />
-      <Pedestal />
+      <OpeningWave />
       <Floor />
       {stops.map((s) => (
-        <StopContent key={s.key} stop={s} active={s.index === active} visible={Math.abs(s.index - active) <= 1} narrow={narrow} hero={s.index === 0 ? hero : null} />
+        <PillarStop key={s.key} stop={s} active={s.index === active} visible={Math.abs(s.index - active) <= 1} narrow={narrow} hero={s.index === 0 ? hero : null} />
       ))}
     </>
   );

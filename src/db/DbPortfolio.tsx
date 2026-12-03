@@ -17,7 +17,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import Scene from './ChronoScene';
+import Scene from './PillarScene';
 import { DB_SECTIONS } from './sections';
 import { buildStops, type Stop } from './stops';
 import { scrollState, scrollToY, startScrollTracking, stopScrollTracking } from './scrollState';
@@ -118,7 +118,7 @@ function HeroCard({ wide }: { wide: boolean }) {
               <Github size={14} /> GitHub
             </a>
           </div>
-          <p className="mt-6 font-mono text-[11px] text-slate-500">{wide ? 'Scroll to move the clock forward, or pick a section on the left.' : 'Swipe up, or use the arrows below.'}</p>
+          <p className="mt-6 font-mono text-[11px] text-slate-500">{wide ? 'Scroll to raise the next pillar, or pick a section on the left.' : 'Swipe up, or use the arrows below.'}</p>
         </div>
       </div>
     </div>
