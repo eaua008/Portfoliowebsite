@@ -27,14 +27,12 @@ export function buildStops(narrow: boolean): Stop[] {
   return stops;
 }
 
-/** Where stop k stands and which way it faces. The path winds left and right. */
+/** Vertical spacing between stops; the camera drops straight down the shaft. */
+export const shaft = { H: 10, D: 11 };
+
+/** Where stop k sits: stacked straight down, all facing the camera. */
 export function stopPose(k: number) {
-  if (k === 0) return { center: new THREE.Vector3(0, 0, 0), yaw: 0 };
-  const side = k % 2 === 1 ? 1 : -1;
-  const center = new THREE.Vector3(side * (6 + Math.sin(k * 1.7) * 2), Math.sin(k * 0.8) * 1.2, -k * 20);
-  // panels turn to face the camera as it swings in from the opposite side
-  const yaw = -side * (0.4 + Math.sin(k * 2.3) * 0.08);
-  return { center, yaw };
+  return { center: new THREE.Vector3(0, -k * shaft.H, 0), yaw: 0 };
 }
 
 export function stopNormal(yaw: number) {

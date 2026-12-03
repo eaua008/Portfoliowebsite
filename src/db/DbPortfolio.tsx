@@ -118,7 +118,7 @@ function HeroCard({ wide }: { wide: boolean }) {
               <Github size={14} /> GitHub
             </a>
           </div>
-          <p className="mt-6 font-mono text-[11px] text-slate-500">{wide ? 'Scroll, use ← → keys, or pick a table on the left.' : 'Swipe up, or use the arrows below.'}</p>
+          <p className="mt-6 font-mono text-[11px] text-slate-500">{wide ? 'Scroll down to descend, or pick a table on the left.' : 'Swipe up, or use the arrows below.'}</p>
         </div>
       </div>
     </div>
