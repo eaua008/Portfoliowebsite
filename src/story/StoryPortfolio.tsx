@@ -2,12 +2,7 @@ import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react
 import { Canvas } from '@react-three/fiber';
 import { ArrowDown, Github, LayoutList, Mail } from 'lucide-react';
 import Navbar from '../components/Navbar';
-import About from '../components/About';
-import Skills from '../components/Skills';
-import Projects from '../components/Projects';
-import Experience from '../components/Experience';
-import Education from '../components/Education';
-import Contact from '../components/Contact';
+import { MangaAbout as About, MangaContact as Contact, MangaEducation as Education, MangaExperience as Experience, MangaProjects as Projects, MangaSkills as Skills } from './MangaSections';
 import Footer from '../components/Footer';
 import Scene from './Scene';
 import { startScrollTracking, stopScrollTracking } from './scrollState';
@@ -50,7 +45,7 @@ function ChapterCard({ chapter }: { chapter: Chapter }) {
   return (
     <div
       ref={ref}
-      className={`chapter-card relative h-[120vh] flex items-center justify-center px-6 select-none bg-[radial-gradient(ellipse_70%_45%_at_30%_50%,rgba(5,5,7,0.85),transparent)] ${visible ? 'is-visible' : ''}`}
+      className={`chapter-card relative h-[100vh] flex items-center justify-center px-6 select-none bg-[radial-gradient(ellipse_70%_45%_at_30%_50%,rgba(5,5,7,0.85),transparent)] ${visible ? 'is-visible' : ''}`}
       aria-hidden="true"
     >
       <div className="relative w-full max-w-6xl">
@@ -184,9 +179,7 @@ export default function StoryPortfolio({ onExit }: { onExit: () => void }) {
         {CHAPTERS.map((c) => (
           <div key={c.id}>
             <ChapterCard chapter={c} />
-            <div className="story-section relative shadow-[0_-40px_80px_rgba(0,0,0,0.6)]">
-              <c.Component />
-            </div>
+            <c.Component />
           </div>
         ))}
         <div className="h-[60vh] flex items-center justify-center font-black text-5xl md:text-8xl tracking-tighter uppercase text-white/90 select-none">
