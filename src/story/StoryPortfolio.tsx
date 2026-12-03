@@ -1,121 +1,147 @@
-import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ArrowDown, Github, LayoutList, Mail } from 'lucide-react';
 import Navbar from '../components/Navbar';
-import { MangaAbout as About, MangaContact as Contact, MangaEducation as Education, MangaExperience as Experience, MangaProjects as Projects, MangaSkills as Skills } from './MangaSections';
-import Footer from '../components/Footer';
 import Scene from './Scene';
-import { startScrollTracking, stopScrollTracking } from './scrollState';
+import { STORY_SECTIONS } from './MangaSections';
+import { buildStops } from './stops';
+import { scrollState, startScrollTracking, stopScrollTracking } from './scrollState';
 
-interface Chapter {
-  id: string;
-  ep: string;
-  title: string;
-  kana: string;
-  line: string;
-  sfx: string;
-  Component: ComponentType;
-}
-
-const CHAPTERS: Chapter[] = [
-  { id: 'about', ep: '01', title: 'Origin', kana: 'オリジン', line: 'A student from Davao who fell for databases.', sfx: 'ドン', Component: About },
-  { id: 'skills', ep: '02', title: 'Arsenal', kana: 'アーセナル', line: 'Java, C#, .NET MAUI, JavaFX, SQL. Every tool sharpened.', sfx: 'ゴゴゴ', Component: Skills },
-  { id: 'projects', ep: '03', title: 'Battles', kana: 'バトル', line: 'Systems built, shipped and defended.', sfx: 'ドドド', Component: Projects },
-  { id: 'experience', ep: '04', title: 'Training Arc', kana: 'トレーニング', line: 'Where the real levelling up happened.', sfx: 'バン', Component: Experience },
-  { id: 'education', ep: '05', title: 'Academy', kana: 'アカデミー', line: 'Computer Science at Mapúa MMCM.', sfx: 'キラ', Component: Education },
-  { id: 'contact', ep: '06', title: 'Next Episode', kana: 'つづく', line: 'To be continued... with you?', sfx: 'ザッ', Component: Contact },
-];
-
-/** Adds `is-visible` when the element scrolls into view, to trigger CSS reveals. */
-function useReveal<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [visible, setVisible] = useState(false);
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 768);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.35 });
-    io.observe(el);
-    return () => io.disconnect();
+    const onResize = () => setNarrow(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, []);
-  return { ref, visible };
+  return narrow;
 }
 
-function ChapterCard({ chapter }: { chapter: Chapter }) {
-  const { ref, visible } = useReveal<HTMLDivElement>();
+/** Which stop the camera is at, updated only when it changes. */
+function useActiveStop() {
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    let current = -1;
+    const loop = () => {
+      const next = Math.round(scrollState.smoothStop);
+      if (next !== current) {
+        current = next;
+        setActive(next);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return active;
+}
+
+const scrollToId = (id: string) => {
+  const el = document.getElementById(id);
+  if (el) window.scrollTo({ top: el.offsetTop, behavior: 'smooth' });
+};
+
+function HeroCard() {
   return (
-    <div
-      ref={ref}
-      className={`chapter-card relative h-[100vh] flex items-center justify-center px-6 select-none bg-[radial-gradient(ellipse_70%_45%_at_30%_50%,rgba(5,5,7,0.85),transparent)] ${visible ? 'is-visible' : ''}`}
-      aria-hidden="true"
-    >
-      <div className="relative w-full max-w-6xl">
-        <div className="chapter-ep font-mono text-[11px] md:text-xs uppercase tracking-[0.5em] text-celestial-cyan mb-4 flex items-center gap-4">
-          <span className="h-px w-10 bg-celestial-cyan" />
-          Episode {chapter.ep}
-        </div>
-        <h2 className="chapter-title glitch font-sans font-black uppercase leading-[0.85] tracking-tighter text-[18vw] md:text-[12vw]" data-text={chapter.title}>
-          {chapter.title}
-        </h2>
-        <div className="chapter-kana font-sans font-black text-2xl md:text-4xl text-white/80 tracking-[0.4em] mt-2">{chapter.kana}</div>
-        <p className="chapter-line mt-6 max-w-md text-sm md:text-base text-slate-300 font-light border-l-2 border-celestial-cyan pl-4 bg-anime-black/90 py-2">
-          {chapter.line}
-        </p>
-        <div className="chapter-sfx absolute right-0 md:right-6 -top-10 md:-top-20 font-black text-6xl md:text-[9rem] text-white [writing-mode:vertical-rl]">
-          {chapter.sfx}
-        </div>
+    <div className="hero-intro w-[340px] md:w-[600px] text-left">
+      <div className="font-mono text-[11px] uppercase tracking-[0.4em] text-celestial-cyan mb-5 flex items-center gap-3">
+        <span className="w-1.5 h-1.5 bg-celestial-cyan rounded-full animate-pulse" />
+        Season 01 // Pilot
+      </div>
+      <h1 className="glitch font-sans font-black uppercase leading-[0.85] tracking-tighter text-white text-6xl md:text-8xl" data-text="Eijkim Maulit">
+        Eijkim Maulit
+      </h1>
+      <div className="font-sans font-black text-xl md:text-3xl tracking-[0.35em] text-white/70 mt-3">エイジキム・マウリット</div>
+      <p className="mt-6 text-sm md:text-base text-slate-300 font-light leading-relaxed max-w-md border-l-2 border-white pl-4 bg-anime-black/70 py-2">
+        Software developer and CS student building database-driven systems, with a focus on database administration and security.
+      </p>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <button
+          type="button"
+          onClick={() => scrollToId('about')}
+          className="manga-btn px-6 py-3.5 bg-white text-anime-black font-sans text-xs font-black uppercase tracking-widest flex items-center gap-2"
+        >
+          Start episode 01 <ArrowDown size={14} />
+        </button>
+        <a
+          href="https://github.com/eaua008"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="px-5 py-3.5 border border-white/20 bg-anime-black/70 text-slate-200 hover:border-white text-xs font-semibold uppercase tracking-widest flex items-center gap-2"
+        >
+          <Github size={14} /> GitHub
+        </a>
+        <button
+          type="button"
+          onClick={() => scrollToId('contact')}
+          className="px-5 py-3.5 border border-dashed border-white/20 bg-anime-black/70 text-slate-300 hover:text-white text-xs font-semibold uppercase tracking-widest flex items-center gap-2"
+        >
+          <Mail size={14} /> Contact
+        </button>
       </div>
     </div>
   );
 }
 
-function StoryHero({ onExit }: { onExit: () => void }) {
-  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
-  return (
-    <section id="hero" className="relative min-h-[100svh] flex items-end md:items-center pt-24 pb-16 md:pb-0 px-6 md:px-12 lg:px-24">
-      <div className="hero-intro relative max-w-xl">
-        <div className="font-mono text-[10px] md:text-[11px] uppercase tracking-[0.4em] text-celestial-cyan mb-5 flex items-center gap-3">
-          <span className="w-1.5 h-1.5 bg-celestial-cyan rounded-full animate-pulse" />
-          Season 01 // Pilot
-        </div>
-        <h1
-          className="glitch font-sans font-black uppercase leading-[0.85] tracking-tighter text-white text-6xl sm:text-7xl md:text-8xl lg:text-9xl"
-          data-text="Eijkim Maulit"
-        >
-          Eijkim Maulit
-        </h1>
-        <div className="font-sans font-black text-xl md:text-3xl tracking-[0.35em] text-white/70 mt-3">エイジキム・マウリット</div>
-        <p className="mt-6 text-sm md:text-base text-slate-300 font-light leading-relaxed max-w-md border-l-2 border-white pl-4 bg-anime-black/60 py-2">
-          Software developer and CS student building database-driven systems, with a focus on database administration and security.
-        </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => go('about')}
-            className="manga-btn px-6 py-3.5 bg-white text-anime-black font-sans text-xs font-black uppercase tracking-widest flex items-center gap-2"
-          >
-            Start episode 01 <ArrowDown size={14} />
-          </button>
-          <a
-            href="https://github.com/eaua008"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-5 py-3.5 border border-white/20 bg-anime-black/60 text-slate-200 hover:border-white text-xs font-semibold uppercase tracking-widest flex items-center gap-2"
-          >
-            <Github size={14} /> GitHub
-          </a>
-          <button
-            type="button"
-            onClick={() => go('contact')}
-            className="px-5 py-3.5 border border-dashed border-white/20 bg-anime-black/60 text-slate-300 hover:text-white text-xs font-semibold uppercase tracking-widest flex items-center gap-2"
-          >
-            <Mail size={14} /> Contact
-          </button>
-        </div>
-      </div>
+export default function StoryPortfolio({ onExit }: { onExit: () => void }) {
+  const narrow = useNarrow();
+  const stops = useMemo(() => buildStops(narrow), [narrow]);
+  const active = useActiveStop();
+  const activeSection = stops[Math.min(active, stops.length - 1)]?.sectionId ?? 'hero';
+  const section = STORY_SECTIONS.find((s) => s.id === activeSection);
 
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 hidden md:flex flex-col items-center gap-2 font-mono text-[9px] uppercase tracking-[0.4em] text-slate-500">
-        Scroll
-        <span className="w-px h-10 bg-gradient-to-b from-white to-transparent animate-pulse" />
+  useEffect(() => {
+    scrollState.maxStop = stops.length - 1;
+  }, [stops.length]);
+
+  useEffect(() => {
+    startScrollTracking();
+    return () => stopScrollTracking();
+  }, []);
+
+  return (
+    <div className="story-root relative w-full text-slate-100 selection:bg-white/20">
+      {/* The 3D world. It ignores the pointer except on the panels themselves, so the page scrolls normally. */}
+      <div className="fixed inset-0 z-0 pointer-events-none">
+        <Canvas
+          dpr={[1, 1.5]}
+          camera={{ position: [0, 0, 10], fov: 46, near: 0.1, far: 90 }}
+          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          style={{ pointerEvents: 'none' }}
+        >
+          <Suspense fallback={null}>
+            <Scene stops={stops} active={active} narrow={narrow} hero={<HeroCard />} />
+          </Suspense>
+        </Canvas>
+      </div>
+      <div className="manga-grain pointer-events-none fixed inset-0 z-[1]" />
+      <div className="pointer-events-none fixed inset-0 z-[1] bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(5,5,7,0.75)_100%)]" />
+
+      <Navbar activeSection={activeSection} />
+
+      {/* Scroll track: one screen of scrolling per camera stop. Section anchors keep the menu working. */}
+      <main className="relative z-[2] pointer-events-none" aria-label="Portfolio">
+        {stops.map((s) => (
+          <div key={s.key} id={s.sectionStart ? (s.sectionId ?? 'hero') : undefined} className="h-[100svh]" aria-hidden="true" />
+        ))}
+      </main>
+
+      {/* Episode HUD */}
+      {section && (
+        <div key={section.id} className="episode-hud fixed left-4 md:left-8 bottom-5 z-[40] pointer-events-none select-none">
+          <div className="font-mono text-[10px] uppercase tracking-[0.4em] text-celestial-cyan">Episode {section.ep}</div>
+          <div className="glitch font-black uppercase tracking-tighter text-2xl md:text-4xl text-white leading-none" data-text={section.title}>
+            {section.title}
+          </div>
+        </div>
+      )}
+
+      {/* progress rail */}
+      <div className="fixed right-3 md:right-6 top-1/2 -translate-y-1/2 z-[40] hidden sm:flex flex-col gap-2 pointer-events-none">
+        {stops.map((s) => (
+          <span key={s.key} className={`block w-1 transition-all duration-300 ${s.index === active ? 'h-6 bg-celestial-cyan' : 'h-2 bg-white/25'}`} />
+        ))}
       </div>
 
       <button
@@ -126,71 +152,6 @@ function StoryHero({ onExit }: { onExit: () => void }) {
       >
         <LayoutList size={14} /> <span className="hidden md:inline">2D view</span>
       </button>
-    </section>
-  );
-}
-
-export default function StoryPortfolio({ onExit }: { onExit: () => void }) {
-  const [active, setActive] = useState('hero');
-
-  useEffect(() => {
-    startScrollTracking();
-    return () => stopScrollTracking();
-  }, []);
-
-  // keep the existing navbar's active state behaviour
-  useEffect(() => {
-    const ids = ['hero', ...CHAPTERS.map((c) => c.id)];
-    const onScroll = () => {
-      const y = window.scrollY + 250;
-      for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el && y >= el.offsetTop && y < el.offsetTop + el.offsetHeight) {
-          setActive(id);
-          break;
-        }
-      }
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  return (
-    <div className="story-root relative w-full text-slate-100 selection:bg-white/20">
-      <div className="fixed inset-0 z-0">
-        <Canvas
-          dpr={[1, 1.5]}
-          camera={{ position: [0, 0, 8], fov: 55, near: 0.1, far: 60 }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
-        >
-          <Suspense fallback={null}>
-            <Scene />
-          </Suspense>
-        </Canvas>
-        <div className="manga-grain pointer-events-none absolute inset-0" />
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(5,5,7,0.8)_100%)]" />
-      </div>
-
-      <Navbar activeSection={active} />
-
-      <main className="relative z-10">
-        <StoryHero onExit={onExit} />
-        {CHAPTERS.map((c) => (
-          <div key={c.id}>
-            <ChapterCard chapter={c} />
-            <c.Component />
-          </div>
-        ))}
-        <div className="h-[60vh] flex items-center justify-center font-black text-5xl md:text-8xl tracking-tighter uppercase text-white/90 select-none">
-          <span className="glitch" data-text="To be continued">
-            To be continued
-          </span>
-        </div>
-      </main>
-      <div className="relative z-10">
-        <Footer />
-      </div>
     </div>
   );
 }
