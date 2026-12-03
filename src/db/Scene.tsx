@@ -88,14 +88,12 @@ function Edges({ count }: { count: number }) {
   const edges = useMemo(() => {
     const list: { curve: THREE.CatmullRomCurve3; strong: boolean }[] = [];
     for (let k = 0; k < count - 1; k++) list.push({ curve: buildEdge(k, k + 1, -1.5), strong: true });
-    // a few foreign-key style links that skip ahead
-    for (let k = 0; k < count - 2; k += 2) list.push({ curve: buildEdge(k, k + 2, -4.5 - rand(k) * 2), strong: false });
     return list;
   }, [count]);
 
   const packets = useRef<THREE.Group>(null);
   const packetData = useMemo(
-    () => edges.flatMap((e, i) => Array.from({ length: e.strong ? 3 : 1 }, (_, j) => ({ edge: i, offset: j / 3 + rand(i * 7 + j) * 0.2, speed: 0.06 + rand(i + j) * 0.05 }))),
+    () => edges.flatMap((e, i) => Array.from({ length: 1 }, (_, j) => ({ edge: i, offset: j / 3 + rand(i * 7 + j) * 0.2, speed: 0.06 + rand(i + j) * 0.05 }))),
     [edges],
   );
 
@@ -112,14 +110,14 @@ function Edges({ count }: { count: number }) {
     <group>
       {edges.map((e, i) => (
         <mesh key={i}>
-          <tubeGeometry args={[e.curve, 64, e.strong ? 0.025 : 0.012, 6, false]} />
-          <meshBasicMaterial color={e.strong ? '#2b5d70' : '#1b3442'} transparent opacity={e.strong ? 0.9 : 0.7} />
+          <tubeGeometry args={[e.curve, 64, e.strong ? 0.018 : 0.012, 6, false]} />
+          <meshBasicMaterial color={e.strong ? '#24505f' : '#1b3442'} transparent opacity={e.strong ? 0.7 : 0.5} />
         </mesh>
       ))}
       <group ref={packets}>
         {packetData.map((_, i) => (
           <mesh key={i}>
-            <boxGeometry args={[0.14, 0.14, 0.14]} />
+            <boxGeometry args={[0.1, 0.1, 0.1]} />
             <meshBasicMaterial color={ACCENT} />
           </mesh>
         ))}
@@ -138,14 +136,14 @@ function SchemaGhosts({ count }: { count: number }) {
       const { center, yaw } = stopPose(k);
       const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const back = stopNormal(yaw).multiplyScalar(-1);
-      for (let j = 0; j < 3; j++) {
+      for (let j = 0; j < 1; j++) {
         const n = k * 10 + j;
-        const side = j % 2 === 0 ? -1 : 1;
+        const side = k % 2 === 0 ? 1 : -1;
         out.push({
           pos: center
             .clone()
-            .addScaledVector(right, side * (8 + rand(n + 1) * 6))
-            .addScaledVector(back, 4 + rand(n + 2) * 10)
+            .addScaledVector(right, side * (11 + rand(n + 1) * 5))
+            .addScaledVector(back, 8 + rand(n + 2) * 8)
             .add(new THREE.Vector3(0, (rand(n + 3) - 0.5) * 8, 0)),
           yaw: yaw - side * 0.35,
           rows: 4 + Math.floor(rand(n + 4) * 5),
@@ -185,11 +183,11 @@ function SchemaGhosts({ count }: { count: number }) {
     <group>
       <instancedMesh ref={header} args={[undefined, undefined, ghosts.length]}>
         <boxGeometry />
-        <meshBasicMaterial color="#235a70" transparent opacity={0.9} />
+        <meshBasicMaterial color="#1d4555" transparent opacity={0.55} />
       </instancedMesh>
       <instancedMesh ref={rows} args={[undefined, undefined, totalRows]}>
         <boxGeometry />
-        <meshBasicMaterial color="#1a3040" transparent opacity={0.9} />
+        <meshBasicMaterial color="#152735" transparent opacity={0.55} />
       </instancedMesh>
     </group>
   );
@@ -352,14 +350,12 @@ function StopContent({ stop, active, visible, narrow, hero }: { stop: Stop; acti
 }
 
 export default function Scene({ stops, active, narrow, hero }: { stops: Stop[]; active: number; narrow: boolean; hero: ReactNode }) {
-  const last = stopPose(stops.length - 1).center;
   return (
     <>
       <color attach="background" args={[BG]} />
       <fog attach="fog" args={[BG, 16, 52]} />
       <CameraRig count={stops.length} narrow={narrow} />
       <DatabaseCore position={[1.5, 0, -12]} />
-      <DatabaseCore position={[last.x, last.y, last.z - 14]} />
       <Edges count={stops.length} />
       <SchemaGhosts count={stops.length} />
       <Grid
@@ -367,10 +363,10 @@ export default function Scene({ stops, active, narrow, hero }: { stops: Stop[]; 
         args={[300, 300]}
         cellSize={2}
         cellThickness={0.6}
-        cellColor="#0f1d29"
+        cellColor="#0c1823"
         sectionSize={10}
         sectionThickness={1}
-        sectionColor="#16324a"
+        sectionColor="#112739"
         fadeDistance={60}
         fadeStrength={1.2}
         followCamera

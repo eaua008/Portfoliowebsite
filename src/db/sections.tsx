@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowUpRight, Github, KeyRound, Mail, Send } from 'lucide-react';
+import { CivixiaSchema, NexusFlow } from './Diagrams';
 import { about, contact, credentials, education, experiences, projects, skillCategories } from './content';
 
 /* ------------------------------------------------------------------ */
@@ -217,10 +218,13 @@ const projectGroups: PanelDef[][] = projects.map((p, i) => [
     ),
   },
   {
-    w: 440,
+    w: 460,
     node: (
       <Card table="project_features" meta={`project_id = ${i + 1}`} accent delay={140}>
-        <ul className="space-y-3.5">
+        <Label>{i === 0 ? 'schema (simplified)' : 'data flow'}</Label>
+        <div className="rounded-lg border border-white/[0.06] bg-[#080d14] p-3 mb-5">{i === 0 ? <CivixiaSchema /> : <NexusFlow />}</div>
+        <Label>key features</Label>
+        <ul className="space-y-3">
           {p.features.map((f, j) => (
             <li key={j} className="flex gap-3 text-[13.5px] leading-relaxed text-slate-300">
               <span className="font-mono text-cyan-300 shrink-0">{String(j + 1).padStart(2, '0')}</span>

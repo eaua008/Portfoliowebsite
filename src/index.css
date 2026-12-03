@@ -316,7 +316,7 @@ body {
 }
 .db-world-title-schema {
   font-size: 40px;
-  color: rgba(103, 232, 249, 0.35);
+  color: rgba(103, 232, 249, 0.22);
   letter-spacing: 0.1em;
 }
 .db-world-title-text {
@@ -324,7 +324,7 @@ body {
   font-weight: 500;
   letter-spacing: -0.03em;
   color: transparent;
-  -webkit-text-stroke: 2px rgba(148, 163, 184, 0.22);
+  -webkit-text-stroke: 2px rgba(148, 163, 184, 0.12);
 }
 
 .db-console {
@@ -347,7 +347,87 @@ body {
   50% { opacity: 0; }
 }
 
+/* navigation chrome */
+.db-explorer {
+  background: linear-gradient(180deg, rgba(9, 14, 21, 0.96), rgba(7, 11, 18, 0.98));
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
+}
+.db-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  color: #94a3b8;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.db-nav-item:hover {
+  background: rgba(148, 163, 184, 0.07);
+  color: #e2e8f0;
+}
+.db-nav-item.is-active {
+  background: rgba(103, 232, 249, 0.08);
+  color: #f1f5f9;
+}
+.db-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: #67e8f9;
+}
+.db-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(11, 17, 25, 0.7);
+  color: #cbd5e1;
+  transition: border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+.db-icon-btn:hover:not(:disabled) {
+  border-color: rgba(103, 232, 249, 0.5);
+  color: #fff;
+}
+.db-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.db-bottom-bar {
+  border-radius: 14px;
+  background: rgba(9, 14, 21, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+}
+.db-sheet {
+  max-height: 85vh;
+  overflow-y: auto;
+  border-radius: 18px 18px 0 0;
+  background: #0a0f17;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  animation: db-sheet-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes db-sheet-in {
+  from { transform: translateY(40px); opacity: 0; }
+}
+:focus-visible.db-nav-item,
+:focus-visible.db-icon-btn {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .db-sheet { animation: none; }
   .db-card { transition: none; opacity: 1; transform: none; }
   .db-caret { animation: none; }
 }

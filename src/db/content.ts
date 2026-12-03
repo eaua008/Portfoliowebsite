@@ -1,12 +1,11 @@
-// Portfolio content for the manga story, taken from the original section components.
+// Portfolio content, taken from the original section components.
 
 export const about = {
   quote: 'I build secure, database-driven systems.',
   location: 'Davao City, Philippines',
   paragraphs: [
-    'I am a Computer Science student at Mapúa Malayan Colleges Mindanao (MMCM). I build robust, secure, and highly structured software systems. I started with client-side apps in Java and C#, which grew into a passion for back-end efficiency, relational modeling, and database management systems.',
-    'My focus is backend data architecture: secure entity-relationship design, optimized queries, and strict data security. I apply defense-in-depth principles to relational database administration, preventing logical access exploits and studying access control patterns.',
-    'Right now my training covers modern database architectures, query performance, secure database administration, and application development with Java (JavaFX), C# (.NET MAUI), and SQL engines.',
+    'I started out building client-side apps in Java and C#, and quickly got hooked on what happens behind them: relational modeling, query performance and keeping data safe.',
+    'Today I focus on backend data architecture: secure entity-relationship design, optimized queries, and access control patterns such as Row-Level Security, applied with a defense-in-depth mindset.',
   ],
   highlights: [
     {
