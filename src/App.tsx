@@ -2,8 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Box } from 'lucide-react';
 import ClassicSite from './ClassicSite';
 
-// The 3D room is loaded on demand so the 2D view stays light.
-const ImmersivePortfolio = lazy(() => import('./immersive/ImmersivePortfolio'));
+// The 3D story is loaded on demand so the 2D view stays light.
+const StoryPortfolio = lazy(() => import('./story/StoryPortfolio'));
 
 type ViewMode = '3d' | '2d';
 const STORAGE_KEY = 'portfolio-view-mode';
@@ -34,7 +34,7 @@ function LoadingScreen() {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center bg-anime-black text-slate-400 font-mono text-[10px] uppercase tracking-[0.3em]">
       <div className="w-16 h-16 rounded-full border border-white/10 border-t-celestial-cyan animate-spin mb-6" />
-      Initializing chamber
+      Loading episode 01
     </div>
   );
 }
@@ -60,7 +60,7 @@ export default function App() {
   if (mode === '3d') {
     return (
       <Suspense fallback={<LoadingScreen />}>
-        <ImmersivePortfolio onExit={() => switchMode('2d')} />
+        <StoryPortfolio onExit={() => switchMode('2d')} />
       </Suspense>
     );
   }
@@ -75,7 +75,7 @@ export default function App() {
           id="enter-3d-button"
         >
           <Box size={14} />
-          Enter 3D room
+          Enter 3D story
         </button>
       )}
     </>
