@@ -17,7 +17,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import Scene from './Scene';
+import Scene from './ChronoScene';
 import { DB_SECTIONS } from './sections';
 import { buildStops, type Stop } from './stops';
 import { scrollState, scrollToY, startScrollTracking, stopScrollTracking } from './scrollState';
@@ -103,10 +103,10 @@ function HeroCard({ wide }: { wide: boolean }) {
         </div>
         <div className="db-card-body">
           <div className="font-mono text-[11px] md:text-[12px] text-slate-500 mb-5 break-words">
-            <span className="text-cyan-300">sql&gt;</span> {HERO_QUERY}
+            <span className="text-violet-300">sql&gt;</span> {HERO_QUERY}
           </div>
           <h1 className="text-5xl md:text-7xl font-bold tracking-tight text-white leading-[0.95]">Eijkim Maulit</h1>
-          <p className="mt-3 text-base md:text-lg text-cyan-200/90 font-medium">Software Developer · Database Administration & Security</p>
+          <p className="mt-3 text-base md:text-lg text-violet-200/90 font-medium">Software Developer · Database Administration & Security</p>
           <p className="mt-5 text-[14px] md:text-[15px] text-slate-300 leading-relaxed max-w-lg">
             Computer Science student at Mapúa MMCM building database-driven applications, with a focus on secure schema design, access control and database administration.
           </p>
@@ -118,7 +118,7 @@ function HeroCard({ wide }: { wide: boolean }) {
               <Github size={14} /> GitHub
             </a>
           </div>
-          <p className="mt-6 font-mono text-[11px] text-slate-500">{wide ? 'Scroll down to descend, or pick a table on the left.' : 'Swipe up, or use the arrows below.'}</p>
+          <p className="mt-6 font-mono text-[11px] text-slate-500">{wide ? 'Scroll to move the clock forward, or pick a section on the left.' : 'Swipe up, or use the arrows below.'}</p>
         </div>
       </div>
     </div>
@@ -184,7 +184,7 @@ export default function DbPortfolio({ onExit }: { onExit: () => void }) {
             aria-current={isActive ? 'true' : undefined}
             className={`db-nav-item ${isActive ? 'is-active' : ''}`}
           >
-            <Icon size={15} className={isActive ? 'text-cyan-300' : 'text-slate-500'} />
+            <Icon size={15} className={isActive ? 'text-violet-300' : 'text-slate-500'} />
             <span className="flex-1 text-left">
               <span className="block text-[13px] font-medium">{o.label}</span>
               <span className="block font-mono text-[10.5px] text-slate-500">{o.table}</span>
@@ -192,7 +192,7 @@ export default function DbPortfolio({ onExit }: { onExit: () => void }) {
             {o.stops.length > 1 && (
               <span className="flex gap-1">
                 {o.stops.map((i) => (
-                  <span key={i} className={`w-1.5 h-1.5 rounded-full ${i === active ? 'bg-cyan-300' : 'bg-white/15'}`} />
+                  <span key={i} className={`w-1.5 h-1.5 rounded-full ${i === active ? 'bg-violet-300' : 'bg-white/15'}`} />
                 ))}
               </span>
             )}
@@ -203,7 +203,7 @@ export default function DbPortfolio({ onExit }: { onExit: () => void }) {
   );
 
   return (
-    <div className="db-root relative w-full text-slate-100 selection:bg-cyan-300/20">
+    <div className="db-root relative w-full text-slate-100 selection:bg-violet-300/20">
       {/* The 3D world. It ignores the pointer except on the cards themselves, so the page scrolls normally. */}
       <div className="fixed inset-0 lg:left-[272px] z-0 pointer-events-none">
         <Canvas
@@ -231,7 +231,7 @@ export default function DbPortfolio({ onExit }: { onExit: () => void }) {
         <aside className="db-explorer fixed inset-y-0 left-0 z-[40] w-[272px] flex flex-col">
           <div className="px-5 pt-6 pb-5 border-b border-white/[0.06]">
             <button type="button" onClick={() => goToStop(0)} className="flex items-center gap-3 text-left">
-              <span className="w-9 h-9 rounded-lg bg-cyan-300/10 border border-cyan-300/30 flex items-center justify-center text-cyan-200">
+              <span className="w-9 h-9 rounded-lg bg-violet-300/10 border border-violet-300/30 flex items-center justify-center text-violet-200">
                 <Database size={17} />
               </span>
               <span>
@@ -251,7 +251,7 @@ export default function DbPortfolio({ onExit }: { onExit: () => void }) {
                 <span className="text-emerald-300/80">{section ? section.result : '1 row'}</span>
               </div>
               <div className="font-mono text-[11px] text-slate-300 leading-relaxed min-h-[34px]">
-                <span className="text-cyan-300">sql&gt;</span> {typed}
+                <span className="text-violet-300">sql&gt;</span> {typed}
                 <span className="db-caret" />
               </div>
             </div>
@@ -276,9 +276,9 @@ export default function DbPortfolio({ onExit }: { onExit: () => void }) {
       {/* Phones and tablets: top bar + bottom controls + menu sheet */}
       {!wide && (
         <>
-          <header className="fixed top-0 inset-x-0 z-[40] flex items-center justify-between px-4 py-3 bg-gradient-to-b from-[#070b12] to-transparent">
+          <header className="fixed top-0 inset-x-0 z-[40] flex items-center justify-between px-4 py-3 bg-gradient-to-b from-[#070917] to-transparent">
             <button type="button" onClick={() => goToStop(0)} className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-cyan-300/10 border border-cyan-300/30 flex items-center justify-center text-cyan-200">
+              <span className="w-8 h-8 rounded-lg bg-violet-300/10 border border-violet-300/30 flex items-center justify-center text-violet-200">
                 <Database size={15} />
               </span>
               <span className="text-[14px] font-semibold text-white">Eijkim Maulit</span>
@@ -293,7 +293,7 @@ export default function DbPortfolio({ onExit }: { onExit: () => void }) {
               <ChevronLeft size={18} />
             </button>
             <button type="button" onClick={() => setMenuOpen(true)} className="flex-1 flex items-center justify-center gap-2 min-w-0">
-              <CurrentIcon size={14} className="text-cyan-300 shrink-0" />
+              <CurrentIcon size={14} className="text-violet-300 shrink-0" />
               <span className="text-[13px] font-medium text-white truncate">{current.label}</span>
               <span className="font-mono text-[11px] text-slate-500 shrink-0">
                 {active + 1}/{stops.length}

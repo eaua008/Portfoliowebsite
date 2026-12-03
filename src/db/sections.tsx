@@ -49,7 +49,7 @@ function Tag({ children }: { children: ReactNode }) {
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-300/70 mb-2">{children}</div>;
+  return <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-violet-300/70 mb-2">{children}</div>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -95,7 +95,7 @@ function ContactForm() {
   };
 
   const field =
-    'w-full rounded-md bg-[#0a0f17] border border-white/10 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15';
+    'w-full rounded-md bg-[#0d0e20] border border-white/10 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/15';
 
   return (
     <Card table="messages" meta="INSERT" delay={120}>
@@ -143,7 +143,7 @@ const aboutGroups: PanelDef[][] = [
           <Field name="school">Mapúa MMCM</Field>
           <Field name="program">BS Computer Science</Field>
           <Field name="direction">
-            <span className="text-cyan-200">{about.direction}</span>
+            <span className="text-violet-200">{about.direction}</span>
           </Field>
         </Card>
       ),
@@ -184,7 +184,7 @@ const skillCard = (cat: (typeof skillCategories)[number], i: number): PanelDef =
       </div>
       {cat.skills.map((s) => (
         <div key={s.name} className="grid grid-cols-[120px_1fr] gap-3 py-2.5 border-b border-white/[0.06] last:border-0 items-start">
-          <span className="font-mono text-[13px] text-cyan-200">{s.name}</span>
+          <span className="font-mono text-[13px] text-violet-200">{s.name}</span>
           <span className="text-[13px] leading-snug text-slate-300">{s.desc}</span>
         </div>
       ))}
@@ -202,7 +202,7 @@ const projectGroups: PanelDef[][] = projects.map((p, i) => [
           <Tag>{p.status}</Tag>
         </div>
         <h3 className="text-4xl font-bold tracking-tight text-white leading-none">{p.name}</h3>
-        <div className="text-sm text-cyan-200/80 mt-2">{p.type}</div>
+        <div className="text-sm text-violet-200/80 mt-2">{p.type}</div>
         <p className="mt-5 text-[15px] leading-relaxed text-slate-200">{p.desc}</p>
         <div className="grid grid-cols-2 gap-5 mt-6">
           <div>
@@ -222,12 +222,12 @@ const projectGroups: PanelDef[][] = projects.map((p, i) => [
     node: (
       <Card table="project_features" meta={`project_id = ${i + 1}`} accent delay={140}>
         <Label>{i === 0 ? 'schema (simplified)' : 'data flow'}</Label>
-        <div className="rounded-lg border border-white/[0.06] bg-[#080d14] p-3 mb-5">{i === 0 ? <CivixiaSchema /> : <NexusFlow />}</div>
+        <div className="rounded-lg border border-white/[0.06] bg-[#0b0c1d] p-3 mb-5">{i === 0 ? <CivixiaSchema /> : <NexusFlow />}</div>
         <Label>key features</Label>
         <ul className="space-y-3">
           {p.features.map((f, j) => (
             <li key={j} className="flex gap-3 text-[13.5px] leading-relaxed text-slate-300">
-              <span className="font-mono text-cyan-300 shrink-0">{String(j + 1).padStart(2, '0')}</span>
+              <span className="font-mono text-violet-300 shrink-0">{String(j + 1).padStart(2, '0')}</span>
               <span>{f}</span>
             </li>
           ))}
@@ -273,7 +273,7 @@ const educationGroups: PanelDef[][] = [
     node: (
       <Card table="education" meta={ed.time} delay={i * 120}>
         <h3 className="text-xl font-bold tracking-tight text-white leading-tight">{ed.school}</h3>
-        <div className="text-sm text-cyan-200/80 mt-1">{ed.degree}</div>
+        <div className="text-sm text-violet-200/80 mt-1">{ed.degree}</div>
         <p className="mt-4 text-[13.5px] text-slate-400">
           <span className="font-mono text-[11px] text-slate-500 mr-2">focus</span>
           {ed.focus}
@@ -291,7 +291,7 @@ const educationGroups: PanelDef[][] = [
     node: (
       <Card table="credentials" meta="verified" accent>
         <div className="flex items-center gap-5">
-          <div className="shrink-0 w-14 h-14 rounded-xl border border-cyan-300/40 bg-cyan-300/10 flex items-center justify-center text-cyan-200">
+          <div className="shrink-0 w-14 h-14 rounded-xl border border-violet-300/40 bg-violet-300/10 flex items-center justify-center text-violet-200">
             <KeyRound size={22} />
           </div>
           <div>
@@ -319,7 +319,7 @@ const contactGroups: PanelDef[][] = [
             {contact.links.map((l) => (
               <a key={l.name} href={l.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between py-2.5 group">
                 <span className="font-mono text-[12px] text-slate-500">{l.name.toLowerCase()}</span>
-                <span className="text-[13px] text-slate-300 group-hover:text-cyan-200 flex items-center gap-1">
+                <span className="text-[13px] text-slate-300 group-hover:text-violet-200 flex items-center gap-1">
                   {l.handle} <ArrowUpRight size={12} />
                 </span>
               </a>
