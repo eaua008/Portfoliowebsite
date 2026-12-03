@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STORY_SECTIONS, type PanelDef } from './MangaSections';
+import { DB_SECTIONS, type PanelDef } from './sections';
 
 /** One camera stop in the 3D world: the hero, or a group of manga panels. */
 export interface Stop {
@@ -12,7 +12,7 @@ export interface Stop {
 
 export function buildStops(narrow: boolean): Stop[] {
   const stops: Stop[] = [{ key: 'hero', index: 0, sectionId: null, sectionStart: true, panels: [] }];
-  for (const section of STORY_SECTIONS) {
+  for (const section of DB_SECTIONS) {
     const groups = narrow ? section.groups.flat().map((p) => [p]) : section.groups;
     groups.forEach((panels, gi) => {
       stops.push({
@@ -31,9 +31,9 @@ export function buildStops(narrow: boolean): Stop[] {
 export function stopPose(k: number) {
   if (k === 0) return { center: new THREE.Vector3(0, 0, 0), yaw: 0 };
   const side = k % 2 === 1 ? 1 : -1;
-  const center = new THREE.Vector3(side * (7 + Math.sin(k * 1.7) * 2.5), Math.sin(k * 0.8) * 1.4, -k * 22);
+  const center = new THREE.Vector3(side * (6 + Math.sin(k * 1.7) * 2), Math.sin(k * 0.8) * 1.2, -k * 20);
   // panels turn to face the camera as it swings in from the opposite side
-  const yaw = -side * (0.55 + Math.sin(k * 2.3) * 0.12);
+  const yaw = -side * (0.4 + Math.sin(k * 2.3) * 0.08);
   return { center, yaw };
 }
 
