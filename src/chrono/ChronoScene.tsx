@@ -682,6 +682,191 @@ function Capsules() {
 }
 
 
+// ---------- project spine: a glowing thread through the project panels, a ring around each title ----------
+
+type RingSpot = { scene: number; project: number; px: number; py: number; rPx: number; bx: number };
+
+/** Where each project title sits inside its panel (px, before the content scroll). */
+function measureRingSpots(): RingSpot[] {
+  const out: RingSpot[] = [];
+  chrono.sceneEls.forEach((el, i) => {
+    const pj = chrono.sceneProjects[i];
+    if (pj == null) return;
+    const h3 = el.querySelector<HTMLElement>('[data-ring]');
+    if (!h3) return;
+    let x = 0;
+    let y = 0;
+    let n: HTMLElement | null = h3;
+    while (n && n !== el) {
+      x += n.offsetLeft;
+      y += n.offsetTop;
+      n = n.offsetParent as HTMLElement | null;
+    }
+    const textW = (h3.firstElementChild as HTMLElement | null)?.offsetWidth ?? h3.offsetWidth * 0.5;
+    const rPx = Math.max(130, textW * 0.5 + 45);
+    out.push({ scene: i, project: pj, px: x + textW * 0.5, py: y + h3.offsetHeight * 0.5, rPx, bx: x + Math.min(textW * 0.5, 110) });
+  });
+  return out;
+}
+
+const SPINE_PTS = 240;
+const PACKETS = 7;
+
+function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: THREE.Vector3[][] } } }) {
+  const { size } = useThree();
+  const groups = useRef<(THREE.Group | null)[]>([]);
+  const spinners = useRef<(THREE.Group | null)[]>([]);
+  const state = useRef({ key: '', spots: [] as RingSpot[] });
+  const smoothH = useRef(0);
+  const smoothP = useRef(0);
+
+  const items = useMemo(
+    () =>
+      projects.map((p) => {
+        const tex = ringTextTexture(`${String(p.badge).toUpperCase()}  ·  ${p.status.toUpperCase()}  ·  commit ${commitHash(p.name)}  ·  ${p.tech.slice(0, 3).join(' / ')}`);
+        return {
+          ring: new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+          ring2: new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+          band: new THREE.MeshBasicMaterial({ map: tex, color: CYAN, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+          tex,
+        };
+      }),
+    [],
+  );
+  const geo = useMemo(
+    () => ({
+      ring: circleLine(1, 160),
+      inner: circleLine(0.94, 160),
+      outer: circleLine(1.07, 160),
+      band: new THREE.CylinderGeometry(1.03, 1.03, 0.05, 128, 1, true),
+    }),
+    [],
+  );
+  const beam = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPINE_PTS * 3), 3));
+    return g;
+  }, []);
+  const beamMat = useMemo(() => new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), []);
+  const beamGlow = useMemo(() => new THREE.LineDashedMaterial({ color: WHITE, transparent: true, opacity: 0, depthWrite: false, dashSize: 0.18, gapSize: 0.5, blending: THREE.AdditiveBlending }), []);
+  const beamLine = useMemo(() => new THREE.Line(beam, beamMat), [beam, beamMat]);
+  const beamDash = useMemo(() => new THREE.Line(beam, beamGlow), [beam, beamGlow]);
+
+  const curveRef = useRef<THREE.CurvePath<THREE.Vector3> | null>(null);
+  const packets = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PACKETS * 3), 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+    return g;
+  }, []);
+  const packetMat = useMemo(() => new THREE.PointsMaterial({ color: WHITE, size: 0.09, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), []);
+  const packetPts = useMemo(() => new THREE.Points(packets, packetMat), [packets, packetMat]);
+
+  useEffect(() => () => items.forEach((it) => it.tex.dispose()), [items]);
+
+  const tmp = useMemo(() => ({ ux: new THREE.Vector3(), uy: new THREE.Vector3(), n: new THREE.Vector3(), up: new THREE.Vector3(), N: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), Z: new THREE.Vector3(0, 0, 1) }), []);
+  const bases = useRef<{ c: THREE.Vector3; bc: THREE.Vector3; N: THREE.Vector3; up: THREE.Vector3; r: number; uy: THREE.Vector3 }[]>([]);
+
+  useFrame((s, dt) => {
+    const W = size.width;
+    const H = size.height;
+    const list = anchors.current.list;
+    if (!list.length) return;
+    if (state.current.key !== anchors.current.key) {
+      state.current = { key: anchors.current.key, spots: measureRingSpots() };
+      // ring frames in the world, from each project's panel
+      bases.current = state.current.spots.map((sp) => {
+        const [TL, TR, , BL] = list[sp.scene];
+        const ux = TR.clone().sub(TL).divideScalar(W);
+        const uy = BL.clone().sub(TL).divideScalar(H);
+        const c = TL.clone().addScaledVector(ux, sp.px).addScaledVector(uy, sp.py);
+        const n = ux.clone().cross(uy).normalize();
+        if (n.dot(c.clone().sub(new THREE.Vector3(0, c.y, 0))) < 0) n.negate();
+        const up = uy.clone().normalize().negate();
+        // lay the ring almost flat around the title, tipped toward the viewer so it reads as an ellipse
+        const N = up.clone().multiplyScalar(Math.cos(0.32)).addScaledVector(n, Math.sin(0.32)).normalize();
+        // the thread runs through a fixed column near the start of each title
+        const bc = TL.clone().addScaledVector(ux, sp.bx).addScaledVector(uy, sp.py);
+        return { c, bc, N, up, r: sp.rPx * ux.length(), uy };
+      });
+      // the thread: a smooth curve through every ring, running on past the first and last
+      const B = bases.current;
+      if (B.length) {
+        const pts: THREE.Vector3[] = [];
+        pts.push(B[0].bc.clone().addScaledVector(B[0].up, 9));
+        B.forEach((b) => pts.push(b.bc.clone()));
+        const last = B[B.length - 1];
+        pts.push(last.bc.clone().addScaledVector(last.up, -9));
+        // straight segments from ring to ring, like a cable through the rows
+        const curve = new THREE.CurvePath<THREE.Vector3>();
+        for (let i = 0; i < pts.length - 1; i++) curve.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+        curveRef.current = curve;
+        const arr = beam.attributes.position.array as Float32Array;
+        curve.getSpacedPoints(SPINE_PTS - 1).forEach((p, i) => p.toArray(arr, i * 3));
+        beam.attributes.position.needsUpdate = true;
+        beam.computeBoundingSphere();
+        beamDash.computeLineDistances();
+      }
+    }
+    smoothH.current = THREE.MathUtils.damp(smoothH.current, chrono.hour, 4, dt);
+    smoothP.current = THREE.MathUtils.damp(smoothP.current, chrono.project, 4, dt);
+    const h = smoothH.current;
+    const w = smoothstep(2.6, 3.0, h) * (1 - smoothstep(3.55, 3.95, h));
+    const t = s.clock.elapsedTime;
+    beamMat.opacity = w * 0.7;
+    beamGlow.opacity = w * 0.5;
+    const cv = curveRef.current;
+    if (cv) {
+      const arr = packets.attributes.position.array as Float32Array;
+      for (let i = 0; i < PACKETS; i++) {
+        const u = (((t * 0.035 + i / PACKETS) % 1) + 1) % 1;
+        cv.getPointAt(u, tmp.c).toArray(arr, i * 3);
+      }
+      packets.attributes.position.needsUpdate = true;
+      packetMat.opacity = w * 0.9;
+    }
+    state.current.spots.forEach((sp, k) => {
+      const g = groups.current[sp.project];
+      const b = bases.current[k];
+      const it = items[sp.project];
+      if (!g || !b) return;
+      // follow the title when the content inside the panel scrolls (e.g. "See more")
+      const ty = chrono.sceneTy[sp.scene] ?? 0;
+      g.position.copy(b.c).addScaledVector(b.uy, ty);
+      g.quaternion.setFromUnitVectors(tmp.Z, b.N);
+      const near = Math.max(0, 1 - Math.abs(sp.project - smoothP.current));
+      const pulse = 1 + Math.sin(t * 1.6 + k) * 0.015;
+      g.scale.setScalar(b.r * (0.92 + 0.08 * near) * pulse);
+      g.visible = w > 0.01;
+      const sp1 = spinners.current[sp.project];
+      if (sp1) sp1.rotation.z = t * 0.12 * (k % 2 ? -1 : 1);
+      const k2 = w * (0.45 + 0.55 * near);
+      it.ring.opacity = k2;
+      it.ring2.opacity = k2 * 0.5;
+      it.band.opacity = k2;
+    });
+    beamLine.visible = beamDash.visible = packetPts.visible = w > 0.01;
+  });
+
+  return (
+    <group>
+      <primitive object={beamLine} />
+      <primitive object={beamDash} />
+      <primitive object={packetPts} />
+      {items.map((it, i) => (
+        <group key={projects[i].id} ref={(g) => { groups.current[i] = g; }} visible={false}>
+          <lineLoop geometry={geo.ring} material={it.ring} />
+          <group ref={(g) => { spinners.current[i] = g; }}>
+            <lineLoop geometry={geo.inner} material={it.ring2} />
+            <lineLoop geometry={geo.outer} material={it.ring2} />
+            <mesh geometry={geo.band} material={it.band} rotation={[Math.PI / 2, 0, 0]} />
+          </group>
+        </group>
+      ))}
+    </group>
+  );
+}
+
 // ---------- travel: scroll distance and speed shared by the scene ----------
 
 const travel = { z: 0, warp: 0 };
@@ -952,11 +1137,10 @@ function shotForScene(i: number): Shot {
   const base = { ...list[Math.max(0, Math.min(list.length - 1, hour))] };
   const pj = chrono.sceneProjects[i];
   if (hour === 3) {
-    // walk around the clock from project to project
+    // descend the project spine: each project sits one ring lower on the same thread
     const step = pj == null ? 0 : pj + 1;
-    base.az += step * 0.3;
-    base.el += (step % 2 ? 0.06 : -0.04) * (step ? 1 : 0);
-    base.ty += step % 2 ? 0.25 : -0.2;
+    base.az += step * 0.05;
+    base.ty -= step * (chrono.mobile ? 3.4 : 2.3);
   }
   return base;
 }
@@ -1088,6 +1272,7 @@ function World() {
         <Scanner fader={fader} />
         <HalftonePortrait />
         <Ripple fader={fader} />
+        <ProjectSpine anchors={anchors} />
       </group>
       <group ref={rig}>
         <group position={[0, 0, -CAM_Z]}>

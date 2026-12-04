@@ -116,6 +116,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
         ex[k] = x;
         if (s >= ENTER * 0.5) cur = k;
         const r = Math.min(Math.max(s - ENTER, 0), sc.read);
+        chrono.sceneTy[k] = sc.baseY - r;
         const ee = easeOut(e);
         const xx = easeIn(x);
         const op = Math.min(1, e * 2.2) * (1 - Math.max(0, (x - 0.45) / 0.55));
@@ -675,7 +676,7 @@ function ProjectCapsule({ index }: { index: number }) {
         {src && (
           <img src={src} alt={`${p.name} preview`} loading="lazy" className="mt-6 w-full aspect-[16/10] object-cover border border-white/15 lg:hidden" />
         )}
-        <h3 className="reveal mt-5 font-sans font-black uppercase tracking-tight text-white text-4xl md:text-5xl leading-[0.95]">{p.name}</h3>
+        <h3 data-ring className="reveal mt-5 font-sans font-black uppercase tracking-tight text-white text-4xl md:text-5xl leading-[0.95]"><span>{p.name}</span></h3>
         <p className="reveal mt-3 font-mono text-[12px] tracking-[0.05em] text-slate-400">{p.type}</p>
         <p className="reveal mt-6 text-[15px] md:text-base font-light leading-relaxed text-slate-200">{p.desc}</p>
         <p className="reveal mt-6 font-mono text-[11px] leading-loose text-slate-500">

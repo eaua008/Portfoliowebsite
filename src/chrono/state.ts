@@ -19,6 +19,8 @@ export const chrono = {
   sceneEls: [] as HTMLElement[],
   sceneHours: [] as number[],
   sceneProjects: [] as (number | null)[],
+  /** Current vertical scroll (px) of each scene's content inside its panel. */
+  sceneTy: [] as number[],
   /** Bumped whenever the scenes are re-measured. */
   layoutVersion: 0,
   /** Narrow screens get a lighter, centred scene. */
