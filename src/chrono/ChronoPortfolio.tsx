@@ -25,11 +25,14 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
     const html = document.documentElement;
     const prevBehavior = html.style.scrollBehavior;
     html.style.scrollBehavior = 'auto';
-    const lenis = new Lenis({ autoRaf: true, lerp: 0.085, wheelMultiplier: 0.9 });
+    // Paged scrolling: Lenis only animates; we turn every wheel flick, swipe or key press
+    // (light or long) into exactly one step to the next resting point.
+    const lenis = new Lenis({ autoRaf: true, lerp: 0.085, virtualScroll: () => false });
     lenisRef.current = lenis;
 
     type Sc = { el: HTMLElement; content: HTMLElement; hour: number; project: number | null; id: string; center: boolean; start: number; L: number; read: number; baseY: number; entered: boolean };
     let scenes: Sc[] = [];
+    let stops: number[] = [];
     let ENTER = 0;
     let HOLD = 0;
     let EXIT = 0;
@@ -69,6 +72,22 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
         sc.start = k === 0 ? -ENTER : pos;
         pos = sc.start + sc.L - OVER;
       });
+      // resting points: where each scene has fully arrived, plus extra stops inside tall content
+      stops = [];
+      scenes.forEach((sc) => {
+        const a = Math.max(0, sc.start + ENTER);
+        // a sliver of overflow gets no extra stop: rest halfway through it instead
+        if (sc.read < vh * 0.35) {
+          stops.push(a + sc.read / 2);
+          return;
+        }
+        stops.push(a);
+        {
+          const n = Math.ceil(sc.read / (vh * 0.7));
+          for (let i = 1; i <= n; i++) stops.push(a + (sc.read * i) / n);
+        }
+      });
+      if (stops.length && stops[0] < vh * 0.2) stops[0] = 0; // the page opens on the first stop
       chrono.sceneEls = scenes.map((sc) => sc.el);
       chrono.sceneHours = scenes.map((sc) => sc.hour);
       chrono.sceneProjects = scenes.map((sc) => sc.project);
@@ -146,6 +165,100 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       measure();
       update();
     };
+    // ---- paging input ----
+    const STEP_DURATION = 1.5;
+    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    let animating = false;
+    let lastWheel = 0;
+    const nearest = (y: number) => {
+      let best = 0;
+      stops.forEach((s, i) => {
+        if (Math.abs(s - y) < Math.abs(stops[best] - y)) best = i;
+      });
+      return best;
+    };
+    const glide = (y: number) => {
+      animating = true;
+      lenis.scrollTo(y, {
+        duration: STEP_DURATION,
+        easing: ease,
+        force: true,
+        onComplete: () => {
+          animating = false;
+        },
+      });
+    };
+    const step = (dir: 1 | -1) => {
+      if (animating || !stops.length) return;
+      const y = window.scrollY;
+      let target: number | undefined;
+      if (dir > 0) target = stops.find((s) => s > y + 4);
+      else target = [...stops].reverse().find((s) => s < y - 4);
+      if (target != null) glide(target);
+    };
+    const onWheel = (ev: WheelEvent) => {
+      if (ev.ctrlKey) return;
+      ev.preventDefault();
+      const now = performance.now();
+      const gap = now - lastWheel;
+      lastWheel = now;
+      // one gesture = one step: ignore the trailing inertia of a trackpad/mouse flick
+      if (animating || gap < 180) return;
+      const d = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+      if (Math.abs(d) < 2) return;
+      step(d > 0 ? 1 : -1);
+    };
+    let touchY: number | null = null;
+    const onTouchStart = (ev: TouchEvent) => {
+      touchY = ev.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (ev: TouchEvent) => {
+      const t = ev.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select')) return;
+      ev.preventDefault();
+    };
+    const onTouchEnd = (ev: TouchEvent) => {
+      if (touchY == null) return;
+      const dy = touchY - (ev.changedTouches[0]?.clientY ?? touchY);
+      touchY = null;
+      if (Math.abs(dy) > 30) step(dy > 0 ? 1 : -1);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      const t = ev.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable]')) return;
+      const k = ev.key;
+      if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !ev.shiftKey)) {
+        ev.preventDefault();
+        step(1);
+      } else if (k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && ev.shiftKey)) {
+        ev.preventDefault();
+        step(-1);
+      } else if (k === 'Home') {
+        ev.preventDefault();
+        if (!animating) glide(stops[0] ?? 0);
+      } else if (k === 'End') {
+        ev.preventDefault();
+        if (!animating) glide(stops[stops.length - 1] ?? 0);
+      }
+    };
+    // dragging the scrollbar still works; when it stops between pages we settle on the nearest one
+    let settleT = 0;
+    const settle = () => {
+      window.clearTimeout(settleT);
+      if (animating) return;
+      settleT = window.setTimeout(() => {
+        if (animating || !stops.length) return;
+        const s = stops[nearest(window.scrollY)];
+        if (Math.abs(s - window.scrollY) > 2) glide(s);
+      }, 220);
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('keydown', onKey);
+    lenis.on('scroll', settle);
+
     scenesRef.current = () => scenes.map((s) => ({ id: s.id, y: Math.max(0, s.start + ENTER) }));
     lenis.on('scroll', update);
     window.addEventListener('resize', refresh);
@@ -155,6 +268,12 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
 
     return () => {
       lenis.destroy();
+      window.clearTimeout(settleT);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('keydown', onKey);
       ro.disconnect();
       window.removeEventListener('resize', refresh);
       html.style.scrollBehavior = prevBehavior;
@@ -164,7 +283,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
   const goTo = useCallback((id: string) => {
     const target = scenesRef.current().find((s) => s.id === id);
     if (!target) return;
-    if (lenisRef.current) lenisRef.current.scrollTo(target.y, { duration: 1.8 });
+    if (lenisRef.current) lenisRef.current.scrollTo(target.y, { duration: 1.8, force: true });
     else window.scrollTo({ top: target.y, behavior: 'smooth' });
   }, []);
 
