@@ -690,16 +690,6 @@ function ProjectsHour({ active }: { active: number }) {
 
 function ProjectCapsule({ index }: { index: number }) {
   const p = projects[index];
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    // tell the 3D scene to fade this project's floating image while its photos are shown
-    chrono.openProjects[index] = open;
-  }, [open, index]);
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    // only the small-screen layout shows the image in the page; desktop shows it on the 3D capsule
-    if (window.innerWidth < 1024) setSrc(projectCoverUrl(p, index, projects.length));
-  }, [p, index]);
   return (
     <Scene hour={3} project={index}>
       <div className={col}>
@@ -710,11 +700,12 @@ function ProjectCapsule({ index }: { index: number }) {
           <span>{p.badge}</span>
           <span className="text-slate-300">● {p.status}</span>
         </div>
-        {src && (
-          <img src={src} alt={`${p.name} preview`} loading="lazy" className="mt-6 w-full aspect-[16/10] object-cover border border-white/15 lg:hidden" />
-        )}
         <h3 data-ring className="reveal mt-5 font-sans font-black uppercase tracking-tight text-white text-4xl md:text-5xl leading-[0.95]"><span>{p.name}</span></h3>
         <p className="reveal mt-3 font-mono text-[12px] tracking-[0.05em] text-slate-400">{p.type}</p>
+        {/* small screens: the photos sit right under the title */}
+        <div className="lg:hidden">
+          <ProjectGallery index={index} />
+        </div>
         <p className="reveal mt-6 text-[15px] md:text-base font-light leading-relaxed text-slate-200">{p.desc}</p>
         <p className="reveal mt-6 font-mono text-[11px] leading-loose text-slate-500">
           <span className="text-slate-600 uppercase tracking-[0.2em] mr-2">stack</span>
@@ -725,64 +716,33 @@ function ProjectCapsule({ index }: { index: number }) {
             </span>
           ))}
         </p>
-        {/* "See more" opens the details right here in the page, never as a pop-up */}
-        <div className="reveal mt-7">
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            aria-controls={`more-${p.id}`}
-            className="group inline-flex items-center gap-3 border border-white/20 px-4 py-2 font-mono text-[11px] uppercase tracking-[0.25em] text-slate-200 transition-colors hover:border-celestial-cyan hover:text-white"
-          >
-            <span className="text-celestial-cyan">{open ? '−' : '+'}</span>
-            {open ? 'See less' : 'See more'}
-          </button>
+        <div className="reveal mt-6 border-l border-white/15 pl-4">
+          <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">The problem</span>
+          <p className="mt-1 text-sm font-light leading-relaxed text-slate-400">{p.problem}</p>
         </div>
-        <div
-          id={`more-${p.id}`}
-          className="grid transition-[grid-template-rows,opacity] duration-500 ease-out"
-          style={{ gridTemplateRows: open ? '1fr' : '0fr', opacity: open ? 1 : 0 }}
-          aria-hidden={!open}
-        >
-          <div className="overflow-hidden">
-            <div className="lg:hidden">
-              <ProjectGallery index={index} />
-            </div>
-            <div className="mt-6 border-l border-white/15 pl-4">
-              <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">The problem</span>
-              <p className="mt-1 text-sm font-light leading-relaxed text-slate-400">{p.problem}</p>
-            </div>
-            <span className="mt-6 block font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">What it does</span>
-            <ul className="mt-3 space-y-2.5">
-              {p.features.map((f) => (
-                <li key={f} className="flex gap-3 text-sm font-light leading-relaxed text-slate-300">
-                  <span className="mt-2 h-px w-3 shrink-0 bg-celestial-cyan" />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <dl className="mt-8 grid grid-cols-2 gap-6 font-mono text-[11px]">
-              <Fact k="role" v={p.role} />
-              <Fact k="built_for" v={p.scope} />
-            </dl>
-          </div>
-        </div>
+        <span className="reveal mt-6 block font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">What it does</span>
+        <ul className="reveal mt-3 space-y-2.5">
+          {p.features.map((f) => (
+            <li key={f} className="flex gap-3 text-sm font-light leading-relaxed text-slate-300">
+              <span className="mt-2 h-px w-3 shrink-0 bg-celestial-cyan" />
+              {f}
+            </li>
+          ))}
+        </ul>
+        <dl className="reveal mt-8 grid grid-cols-2 gap-6 font-mono text-[11px]">
+          <Fact k="role" v={p.role} />
+          <Fact k="built_for" v={p.scope} />
+        </dl>
       </div>
-      {/* desktop: the photos open on the right, taking the place of the floating project image */}
-      <div
-        className="pointer-events-none absolute right-[4vw] top-[30vh] hidden w-[min(40vw,600px)] transition-[opacity,transform] duration-700 ease-out lg:block"
-        style={{ opacity: open ? 1 : 0, transform: open ? 'none' : 'translate3d(0, -18px, 0)' }}
-        aria-hidden={!open}
-      >
-        <div className={open ? 'pointer-events-auto' : ''}>
-          <ProjectGallery index={index} />
-        </div>
+      {/* desktop: the photos sit on the right, their top lined up with the project title */}
+      <div className="reveal absolute right-[4vw] top-[7.8rem] hidden w-[min(40vw,600px)] lg:block">
+        <ProjectGallery index={index} />
       </div>
     </Scene>
   );
 }
 
-/** "See more" gallery: one wide shot and two smaller frames. Empty frames wait for a screenshot. */
+/** Project photos: one wide shot and two smaller frames. Empty frames wait for a screenshot. */
 function ProjectGallery({ index }: { index: number }) {
   const p = projects[index];
   const shots: ({ src: string; caption: string } | null)[] = [

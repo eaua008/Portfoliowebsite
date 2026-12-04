@@ -1004,7 +1004,10 @@ const RING_SIZE: Record<string, number> = { fortress: 1.05, clio: 1.3, akeso: 1.
 const GLOW_TEX = hazeTexture('rgba(209,247,255,0.5)');
 const PACKETS = 7;
 
-function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: THREE.Vector3[][] } } }) {
+/** Lets the World loop place the project rings right after it moves the camera. */
+const spineHook: { fn: null | ((cam: THREE.PerspectiveCamera, sc: number, dt: number, t: number) => void) } = { fn: null };
+
+function ProjectSpine() {
   const { size } = useThree();
   const groups = useRef<(THREE.Group | null)[]>([]);
   const spinners = useRef<(THREE.Group | null)[]>([]);
@@ -1037,7 +1040,6 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
   const beamLine = useMemo(() => new THREE.Line(beam, beamMat), [beam, beamMat]);
   const beamDash = useMemo(() => new THREE.Line(beam, beamGlow), [beam, beamGlow]);
 
-  const curveRef = useRef<THREE.Curve<THREE.Vector3> | null>(null);
   const packets = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PACKETS * 3), 3));
@@ -1049,86 +1051,91 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
 
   useEffect(() => () => items.forEach((it) => { it.tex.dispose(); it.innerTex.dispose(); }), [items]);
 
-  const tmp = useMemo(() => ({ ux: new THREE.Vector3(), uy: new THREE.Vector3(), n: new THREE.Vector3(), up: new THREE.Vector3(), N: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), Z: new THREE.Vector3(0, 0, 1) }), []);
-  const bases = useRef<{ c: THREE.Vector3; bc: THREE.Vector3; N: THREE.Vector3; up: THREE.Vector3; r: number; uy: THREE.Vector3 }[]>([]);
+  const tmp = useMemo(() => ({ v: new THREE.Vector3(), d: new THREE.Vector3(), f: new THREE.Vector3(), up: new THREE.Vector3(), to: new THREE.Vector3(), N: new THREE.Vector3(), c: new THREE.Vector3(), Z: new THREE.Vector3(0, 0, 1) }), []);
+  const pathPts = useMemo(() => [] as THREE.Vector3[], []);
 
-  useFrame((s, dt) => {
-    const W = size.width;
-    const H = size.height;
-    const list = anchors.current.list;
-    if (!list.length) return;
-    if (state.current.key !== anchors.current.key) {
-      state.current = { key: anchors.current.key, spots: measureRingSpots() };
-      // ring frames in the world, from each project's panel
-      bases.current = state.current.spots.map((sp) => {
-        const [TL, TR, , BL] = list[sp.scene];
-        const ux = TR.clone().sub(TL).divideScalar(W);
-        const uy = BL.clone().sub(TL).divideScalar(H);
-        const c = TL.clone().addScaledVector(ux, sp.px).addScaledVector(uy, sp.py);
-        const n = ux.clone().cross(uy).normalize();
-        if (n.dot(c.clone().sub(new THREE.Vector3(0, c.y, 0))) < 0) n.negate();
-        const up = uy.clone().normalize().negate();
-        // lay the ring almost flat around the title, tipped toward the viewer so it reads as an ellipse
-        const N = up.clone().multiplyScalar(Math.cos(0.55)).addScaledVector(n, Math.sin(0.55)).normalize();
-        // the thread runs through a fixed column near the start of each title
-        const bc = TL.clone().addScaledVector(ux, sp.bx).addScaledVector(uy, sp.py);
-        return { c, bc, N, up, r: sp.rPx * ux.length(), uy };
+  useEffect(() => {
+    // runs from the World loop right after the camera is placed, so rings move in step with the text
+    spineHook.fn = (cam, sc, dt, t) => {
+      const W = size.width;
+      const H = size.height;
+      if (state.current.key !== String(chrono.layoutVersion) + W + 'x' + H) {
+        state.current = { key: String(chrono.layoutVersion) + W + 'x' + H, spots: measureRingSpots() };
+      }
+      // a point on the screen (px), at depth D in front of the camera
+      const D = 7;
+      cam.getWorldDirection(tmp.f);
+      const at = (px: number, py: number, out: THREE.Vector3) => {
+        tmp.v.set((px / W) * 2 - 1, -((py / H) * 2 - 1), 0.5).unproject(cam);
+        tmp.d.copy(tmp.v).sub(cam.position).normalize();
+        return out.copy(cam.position).addScaledVector(tmp.d, D / tmp.d.dot(tmp.f));
+      };
+      const unit = at(W / 2 + 100, H / 2, new THREE.Vector3()).distanceTo(at(W / 2, H / 2, tmp.c)) / 100;
+      tmp.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      tmp.to.set(0, 0, 1).applyQuaternion(cam.quaternion);
+      // lay each ring almost flat around its title, tipped toward the viewer so it reads as an ellipse
+      tmp.N.copy(tmp.up).multiplyScalar(Math.cos(0.55)).addScaledVector(tmp.to, Math.sin(0.55)).normalize();
+
+      smoothH.current = THREE.MathUtils.damp(smoothH.current, chrono.hour, 4, dt);
+      smoothP.current = THREE.MathUtils.damp(smoothP.current, chrono.project, 4, dt);
+      const h = smoothH.current;
+      const w = smoothstep(2.6, 3.0, h) * (1 - smoothstep(3.55, 3.95, h));
+      beamMat.opacity = w * 0.45;
+      beamGlow.opacity = w * 0.35;
+      pathPts.length = 0;
+      const spots = state.current.spots;
+      spots.forEach((sp, k) => {
+        const g = groups.current[sp.project];
+        const it = items[sp.project];
+        if (!g) return;
+        // the panel slides up and down with the scroll; the ring rides with its title
+        const y = sp.py + (chrono.sceneTy[sp.scene] ?? 0) + (sp.scene - sc) * H;
+        at(sp.px, y, g.position);
+        g.quaternion.setFromUnitVectors(tmp.Z, tmp.N);
+        g.scale.setScalar(sp.rPx * unit);
+        g.visible = w > 0.01;
+        if (k === 0) pathPts.push(at(sp.bx, y - H * 3, new THREE.Vector3()));
+        pathPts.push(at(sp.bx, y, new THREE.Vector3()));
+        if (k === spots.length - 1) pathPts.push(at(sp.bx, y + H * 3, new THREE.Vector3()));
+        const near = Math.max(0, 1 - Math.abs(sp.project - smoothP.current));
+        const sp1 = spinners.current[sp.project];
+        const rim = rims.current[sp.project];
+        const dir = k % 2 ? -1 : 1;
+        if (rim) rim.rotation.z = t * 0.06 * dir;
+        if (sp1) sp1.rotation.z = -t * 0.11 * dir;
+        const k2 = w * (0.35 + 0.65 * near);
+        it.rim.opacity = Math.min(1, k2 * 1.15);
+        it.inner.opacity = k2 * 0.7;
+        it.glow.opacity = k2 * 0.12;
       });
-      // the thread: a smooth curve through every ring, running on past the first and last
-      const B = bases.current;
-      if (B.length) {
-        // the thread now curves around the clock from title to title, following the camera's orbit
-        const pts: THREE.Vector3[] = B.map((b) => b.bc.clone());
-        const curve: THREE.Curve<THREE.Vector3> = pts.length > 1 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[0].clone().addScaledVector(B[0].up, -4));
-        curveRef.current = curve;
+      // the thread: straight segments down through every ring, sampled evenly
+      if (pathPts.length > 1) {
+        const lens = [0];
+        for (let i = 1; i < pathPts.length; i++) lens.push(lens[i - 1] + pathPts[i].distanceTo(pathPts[i - 1]));
+        const total = lens[lens.length - 1] || 1;
+        const sample = (u: number, out: THREE.Vector3) => {
+          const L = u * total;
+          let i = 1;
+          while (i < lens.length - 1 && lens[i] < L) i++;
+          const f = (L - lens[i - 1]) / Math.max(1e-6, lens[i] - lens[i - 1]);
+          return out.copy(pathPts[i - 1]).lerp(pathPts[i], Math.min(1, Math.max(0, f)));
+        };
         const arr = beam.attributes.position.array as Float32Array;
-        curve.getSpacedPoints(SPINE_PTS - 1).forEach((p, i) => p.toArray(arr, i * 3));
+        for (let i = 0; i < SPINE_PTS; i++) sample(i / (SPINE_PTS - 1), tmp.c).toArray(arr, i * 3);
         beam.attributes.position.needsUpdate = true;
         beam.computeBoundingSphere();
         beamDash.computeLineDistances();
+        const pa = packets.attributes.position.array as Float32Array;
+        for (let i = 0; i < PACKETS; i++) sample((((t * 0.035 + i / PACKETS) % 1) + 1) % 1, tmp.c).toArray(pa, i * 3);
+        packets.attributes.position.needsUpdate = true;
+        packetMat.opacity = w * 0.9;
       }
-    }
-    smoothH.current = THREE.MathUtils.damp(smoothH.current, chrono.hour, 4, dt);
-    smoothP.current = THREE.MathUtils.damp(smoothP.current, chrono.project, 4, dt);
-    const h = smoothH.current;
-    const w = smoothstep(2.6, 3.0, h) * (1 - smoothstep(3.55, 3.95, h));
-    const t = s.clock.elapsedTime;
-    beamMat.opacity = w * 0.35;
-    beamGlow.opacity = w * 0.3;
-    const cv = curveRef.current;
-    if (cv) {
-      const arr = packets.attributes.position.array as Float32Array;
-      for (let i = 0; i < PACKETS; i++) {
-        const u = (((t * 0.035 + i / PACKETS) % 1) + 1) % 1;
-        cv.getPointAt(u, tmp.c).toArray(arr, i * 3);
-      }
-      packets.attributes.position.needsUpdate = true;
-      packetMat.opacity = w * 0.9;
-    }
-    state.current.spots.forEach((sp, k) => {
-      const g = groups.current[sp.project];
-      const b = bases.current[k];
-      const it = items[sp.project];
-      if (!g || !b) return;
-      // follow the title when the content inside the panel scrolls (e.g. "See more")
-      const ty = chrono.sceneTy[sp.scene] ?? 0;
-      g.position.copy(b.c).addScaledVector(b.uy, ty);
-      g.quaternion.setFromUnitVectors(tmp.Z, b.N);
-      const near = Math.max(0, 1 - Math.abs(sp.project - smoothP.current));
-      g.scale.setScalar(b.r);
-      g.visible = w > 0.01;
-      const sp1 = spinners.current[sp.project];
-      const rim = rims.current[sp.project];
-      const dir = k % 2 ? -1 : 1;
-      if (rim) rim.rotation.z = t * 0.06 * dir;
-      if (sp1) sp1.rotation.z = -t * 0.11 * dir;
-      const k2 = w * (0.35 + 0.65 * near);
-      it.rim.opacity = Math.min(1, k2 * 1.15);
-      it.inner.opacity = k2 * 0.7;
-      it.glow.opacity = k2 * 0.12;
-    });
-    beamLine.visible = beamDash.visible = packetPts.visible = w > 0.01;
-  });
+      beamLine.visible = beamDash.visible = packetPts.visible = w > 0.01;
+    };
+    return () => {
+      spineHook.fn = null;
+    };
+  }, [size, items, beam, beamDash, beamGlow, beamLine, beamMat, packetMat, packetPts, packets, pathPts, tmp]);
 
   return (
     <group>
@@ -1529,6 +1536,11 @@ function World() {
     chrono.sceneEls.forEach((el, i) => {
       const corners = anchors.current.list[i];
       if (!corners || el.style.visibility === 'hidden') return;
+      if (chrono.sceneHours[i] === 3) {
+        // projects: the camera orbits the clock while the text slides straight up and down, page by page
+        el.style.transform = `translate3d(0, ${((i - sc) * H).toFixed(1)}px, 0)`;
+        return;
+      }
       const pts: number[][] = [];
       for (const c of corners) {
         tmp.copy(c).applyMatrix4(cam.matrixWorldInverse);
@@ -1545,7 +1557,9 @@ function World() {
       el.style.transform = `matrix3d(${a1},${d1},0,${g1},${b1},${e1},0,${h1},0,0,1,0,${c1},${f1},0,1)`;
     });
 
-    // camera-attached layers (haze, dust, capsules) follow the camera
+    spineHook.fn?.(cam, sc, dt, t);
+
+    // camera-attached layers (haze, dust) follow the camera
     if (rig.current) {
       rig.current.position.copy(cam.position);
       rig.current.quaternion.copy(cam.quaternion);
@@ -1566,9 +1580,8 @@ function World() {
         <Scanner fader={fader} />
         <HalftonePortrait />
         <Ripple fader={fader} />
-        <Capsules />
       </group>
-      <ProjectSpine anchors={anchors} />
+      <ProjectSpine />
       <group ref={rig}>
         <group position={[0, 0, -CAM_Z]}>
           <Haze />
