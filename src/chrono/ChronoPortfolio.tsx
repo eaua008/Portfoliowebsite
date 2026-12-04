@@ -711,6 +711,7 @@ function ProjectCapsule({ index }: { index: number }) {
           aria-hidden={!open}
         >
           <div className="overflow-hidden">
+            <ProjectGallery index={index} />
             <div className="mt-6 border-l border-white/15 pl-4">
               <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">The problem</span>
               <p className="mt-1 text-sm font-light leading-relaxed text-slate-400">{p.problem}</p>
@@ -732,6 +733,41 @@ function ProjectCapsule({ index }: { index: number }) {
         </div>
       </div>
     </Scene>
+  );
+}
+
+/** "See more" gallery: one wide shot and two smaller frames. Empty frames wait for a screenshot. */
+function ProjectGallery({ index }: { index: number }) {
+  const p = projects[index];
+  const shots: ({ src: string; caption: string } | null)[] = [
+    { src: projectCoverUrl(p, index, projects.length), caption: p.image ? 'Main screen' : 'Cover' },
+    ...p.gallery,
+  ];
+  while (shots.length < 3) shots.push(null);
+  return (
+    <div className="mt-6 grid grid-cols-2 gap-3">
+      {shots.map((sh, i) => (
+        <figure
+          key={i}
+          className={`relative overflow-hidden border border-white/15 bg-white/[0.02] ${i === 0 ? 'col-span-2 aspect-[16/9]' : 'aspect-[4/3]'}`}
+        >
+          {sh ? (
+            <img src={sh.src} alt={`${p.name}: ${sh.caption}`} loading="lazy" className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-600">
+              <span className="h-6 w-6 border border-dashed border-white/20" />
+              <span>Photo {String(i + 1).padStart(2, '0')}</span>
+            </div>
+          )}
+          {/* corner brackets */}
+          <span className="pointer-events-none absolute left-1.5 top-1.5 h-3 w-3 border-l border-t border-celestial-cyan/60" />
+          <span className="pointer-events-none absolute bottom-1.5 right-1.5 h-3 w-3 border-b border-r border-celestial-cyan/60" />
+          <figcaption className="absolute bottom-0 left-0 bg-anime-black/80 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.2em] text-slate-400">
+            {String(i + 1).padStart(2, '0')} · {sh ? sh.caption : 'add screenshot'}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
   );
 }
 

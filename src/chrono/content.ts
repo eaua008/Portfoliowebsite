@@ -78,6 +78,11 @@ export type Project = {
   features: string[];
   /** Imported screenshot URL (see src/assets/projects/). Leave null to show the generated cover. */
   image: string | null;
+  /**
+   * Extra photos shown in the "See more" gallery. Import each screenshot from src/assets/projects/
+   * and list it here; empty slots show a placeholder frame until you add one.
+   */
+  gallery: { src: string; caption: string }[];
   /** Short status line drawn on the generated cover. */
   screen: string;
   /** A few schema lines drawn on the generated cover. */
@@ -104,6 +109,7 @@ export const projects: Project[] = [
       'Atlas keeps a living map of every screen, endpoint and table; Siege runs a sandboxed attack-prove-patch audit before each release.',
     ],
     image: null,
+    gallery: [],
     screen: 'GATE PHASE_02 // RELEASE_CHECK READY',
     schema: ['warroom -> archi -> design -> build', 'fortress.py gate == PASS', 'release-check after siege audit'],
   },
@@ -125,6 +131,7 @@ export const projects: Project[] = [
       'Supabase Auth with Row-Level Security so users only see their own projects, plus a SQL version of the matcher for the static GitHub Pages build.',
     ],
     image: null,
+    gallery: [],
     screen: '91 STUDIES SEEDED // MATCHER READY',
     schema: ['public.projects [RLS: owner only]', 'tfidf_cosine >= 50 -> HIGH', 'fallback: match_studies() in SQL'],
   },
@@ -146,6 +153,7 @@ export const projects: Project[] = [
       'Clinical case exchange with a patient-information guard enforced in the database, so a modified client cannot bypass it.',
     ],
     image: null,
+    gallery: [],
     screen: 'SUPABASE reference_library SYNCED // RLS: ON',
     schema: ['public.exchange_posts [RLS: enabled]', 'ex_phi_check(title, body) == PASS', 'srs/sm2.py daily review ready'],
   },
@@ -166,6 +174,7 @@ export const projects: Project[] = [
       'Structured file streams with validation checks to prevent data corruption.',
     ],
     image: nexusImage,
+    gallery: [],
     screen: 'NEXUS_INIT // CACHE_LOADED // STREAM_STABLE',
     schema: ['buffer: non-blocking keystroke tracking', 'i/o streams: prevent text overrides', 'display: non-destructive ANSI matrices'],
   },
@@ -187,6 +196,7 @@ export const projects: Project[] = [
       'Soft-delete archiving with a full audit log, so no resident record can be lost or altered without a trace.',
     ],
     image: civixiaImage,
+    gallery: [],
     screen: 'SQLITE civixia_residents // AUDIT_LOG ON',
     schema: ['civixia_residents [PK: res_id]', "auth_clearance == 'ADMIN'", 'soft_delete_trigger() active'],
   },
