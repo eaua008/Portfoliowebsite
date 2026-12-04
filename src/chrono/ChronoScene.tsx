@@ -257,7 +257,7 @@ const MAGIC_TILT: [number, number, number, number][] = [
   [1.15, -0.25, -0.3, -1.1], // IV
   [0.3, -1.0, 1.1, 0.6], // V
   [-1.0, 0.5, 0.5, -0.85], // VI
-  [0.2, 0.15, -0.25, 0.3], // VII
+  [0, 0, 0, 0], // VII: flat and centred on the clock for the closing view
 ];
 const FORMS: LayerPose[][] = [
   // I origin: assembled, with a little depth between layers
@@ -480,8 +480,9 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
     const f = smoothstep(0, 1, hh - i0);
     const L = THREE.MathUtils.lerp;
     const [a, b] = [MAGIC_TILT[i0], MAGIC_TILT[i1]];
-    if (tiltOuter.current) tiltOuter.current.rotation.set(L(a[0], b[0], f) + Math.sin(t * 0.21) * 0.06, L(a[1], b[1], f) + Math.cos(t * 0.17) * 0.06, 0);
-    if (tiltInner.current) tiltInner.current.rotation.set(L(a[2], b[2], f) + Math.cos(t * 0.15) * 0.05, L(a[3], b[3], f) + Math.sin(t * 0.19) * 0.05, 0);
+    const wob = 1 - smoothstep(5.2, 5.9, hh); // settle completely at the last hour
+    if (tiltOuter.current) tiltOuter.current.rotation.set(L(a[0], b[0], f) + Math.sin(t * 0.21) * 0.06 * wob, L(a[1], b[1], f) + Math.cos(t * 0.17) * 0.06 * wob, 0);
+    if (tiltInner.current) tiltInner.current.rotation.set(L(a[2], b[2], f) + Math.cos(t * 0.15) * 0.05 * wob, L(a[3], b[3], f) + Math.sin(t * 0.19) * 0.05 * wob, 0);
   });
 
   return (
