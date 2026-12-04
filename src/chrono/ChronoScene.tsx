@@ -25,7 +25,7 @@ const DESKTOP: Shot[] = [
   { az: 0.3, el: 0.06, dist: 11, ty: 0, shift: 0.25, op: 1 }, // I origin: front, portrait
   { az: -0.95, el: 0.22, dist: 9, ty: 0.2, shift: 0.27, op: 0.85 }, // II about: swing left, lean in from above
   { az: 0.35, el: -0.1, dist: 8.5, ty: 0, shift: 0.36, op: 0.45 }, // III skills: zoom into the index tree
-  { az: 0.8, el: 0.2, dist: 13, ty: 0, shift: 0.22, op: 0.5 }, // IV projects: pull back to the right
+  { az: 0.8, el: 0.2, dist: 13, ty: 0, shift: 0.12, op: 0.5 }, // IV projects: clock near the centre, the camera orbits it
   { az: -0.9, el: 0.55, dist: 10, ty: 0.2, shift: 0.26, op: 0.85 }, // V experience: rise above, look down the spiral
   { az: 1.1, el: -0.35, dist: 9, ty: 0.2, shift: 0.26, op: 0.8 }, // VI education: drop below
   { az: 0, el: 0, dist: 26, ty: -6.2, shift: 0, op: 0.9 }, // VII contact: far back, clock high above COMMIT;
@@ -249,6 +249,8 @@ function circleLine(radius: number, segments = 160) {
 // Each hour gives every layer a position, tilt and scale; the clock morphs between them as you scroll.
 type LayerPose = [px: number, py: number, pz: number, rx: number, ry: number, s: number];
 const HALF_PI = Math.PI / 2;
+/** Camera turn around the clock from one project to the next (intro + 5 projects ≈ one full lap). */
+const ORBIT_STEP = (Math.PI * 2) / 6;
 /** Per hour: outer magic circle tilt [rx, ry], then the big sigil ring tilt [rx, ry]. */
 const MAGIC_TILT: [number, number, number, number][] = [
   [0.35, -0.25, -0.5, 0.45], // I
@@ -693,17 +695,20 @@ function Capsules() {
     }
     const camAz = Math.atan2(camLocal.x, camLocal.z);
     const R = 6.2; // orbit radius: just outside the clock's magic circle
-    const n = projects.length;
+    const baseAz = (chrono.mobile ? MOBILE : DESKTOP)[3].az;
     items.forEach((it, i) => {
       const g = groups.current[i];
       if (!g) return;
-      // the images sit on a ring around the clock; the current project is on the camera's side
-      const a = ((i - smoothP.current) / n) * Math.PI * 2;
-      const th = camAz + a;
+      // each image waits at its own stop around the clock; the camera flies round to meet it
+      const th = baseAz + (i + 1) * ORBIT_STEP;
+      let a = camAz - th;
+      a = Math.atan2(Math.sin(a), Math.cos(a));
       g.visible = w > 0.01;
       const rise = (1 - w) * -4;
-      g.position.set(Math.sin(th) * R, 0.9 + rise + Math.sin(a) * 0.35, Math.cos(th) * R);
-      // keep facing outward from the clock, so it turns as it travels around
+      // nudged a little to the camera's right so it clears the text column
+      const side = chrono.mobile ? 0 : 0.6;
+      g.position.set(Math.sin(th) * R + Math.cos(th) * side, 0.9 + rise, Math.cos(th) * R - Math.sin(th) * side);
+      // faces outward from the clock, toward the camera stop it belongs to
       g.rotation.set(0, th, 0);
       const front = Math.pow((Math.cos(a) + 1) / 2, 3);
       // step aside while this project's photos are open on the right
@@ -1032,7 +1037,7 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
   const beamLine = useMemo(() => new THREE.Line(beam, beamMat), [beam, beamMat]);
   const beamDash = useMemo(() => new THREE.Line(beam, beamGlow), [beam, beamGlow]);
 
-  const curveRef = useRef<THREE.CurvePath<THREE.Vector3> | null>(null);
+  const curveRef = useRef<THREE.Curve<THREE.Vector3> | null>(null);
   const packets = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PACKETS * 3), 3));
@@ -1072,14 +1077,9 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
       // the thread: a smooth curve through every ring, running on past the first and last
       const B = bases.current;
       if (B.length) {
-        const pts: THREE.Vector3[] = [];
-        pts.push(B[0].bc.clone().addScaledVector(B[0].up, 9));
-        B.forEach((b) => pts.push(b.bc.clone()));
-        const last = B[B.length - 1];
-        pts.push(last.bc.clone().addScaledVector(last.up, -9));
-        // straight segments from ring to ring, like a cable through the rows
-        const curve = new THREE.CurvePath<THREE.Vector3>();
-        for (let i = 0; i < pts.length - 1; i++) curve.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+        // the thread now curves around the clock from title to title, following the camera's orbit
+        const pts: THREE.Vector3[] = B.map((b) => b.bc.clone());
+        const curve: THREE.Curve<THREE.Vector3> = pts.length > 1 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[0].clone().addScaledVector(B[0].up, -4));
         curveRef.current = curve;
         const arr = beam.attributes.position.array as Float32Array;
         curve.getSpacedPoints(SPINE_PTS - 1).forEach((p, i) => p.toArray(arr, i * 3));
@@ -1093,8 +1093,8 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
     const h = smoothH.current;
     const w = smoothstep(2.6, 3.0, h) * (1 - smoothstep(3.55, 3.95, h));
     const t = s.clock.elapsedTime;
-    beamMat.opacity = w * 0.7;
-    beamGlow.opacity = w * 0.5;
+    beamMat.opacity = w * 0.35;
+    beamGlow.opacity = w * 0.3;
     const cv = curveRef.current;
     if (cv) {
       const arr = packets.attributes.position.array as Float32Array;
@@ -1418,9 +1418,9 @@ function shotForScene(i: number): Shot {
   const base = { ...list[Math.max(0, Math.min(list.length - 1, hour))] };
   const pj = chrono.sceneProjects[i];
   if (hour === 3) {
-    // descend the project spine: each project sits one ring lower on the same thread
+    // like a drone circling a church: each project is the next stop on an orbit around the clock
     const step = pj == null ? 0 : pj + 1;
-    base.ty -= step * (chrono.mobile ? 3.4 : 2.3);
+    base.az += step * ORBIT_STEP;
   }
   return base;
 }
@@ -1519,16 +1519,6 @@ function World() {
     cam.fov = THREE.MathUtils.damp(cam.fov, fov, 6, dt);
     chrono.shift = shot.shift;
     placeCamera(cam, shot, size.width, size.height, az, el, dist);
-    // down the project thread the clock travels with the camera, so it stays in view and drifts to the right
-    if (clockRig.current) {
-      // vertically the clock is locked to the camera (it never jumps up or down);
-      // the drift to the right eases on its own slow curve so it glides instead of snapping
-      const step = projectStepAt(sc);
-      const drop = step * (chrono.mobile ? 3.4 : 2.3);
-      clockDrift.current = THREE.MathUtils.damp(clockDrift.current, step, 1.4, dt);
-      const right = clockDrift.current * (chrono.mobile ? 0.4 : 0.8);
-      clockRig.current.position.set(Math.cos(shot.az) * right, -drop, -Math.sin(shot.az) * right);
-    }
     void target;
 
     // place each section's text panel in the world
