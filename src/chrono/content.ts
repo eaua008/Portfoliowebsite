@@ -1,3 +1,5 @@
+import civixiaImage from '../assets/projects/civixia.jpg';
+import nexusImage from '../assets/projects/nexus.jpg';
 // Portfolio content, taken from the original section components.
 
 export const about = {
@@ -74,7 +76,7 @@ export type Project = {
   role: string;
   tech: string[];
   features: string[];
-  /** Screenshot path (e.g. 'projects/clio.png' in /public). Leave null to show the generated cover. */
+  /** Imported screenshot URL (see src/assets/projects/). Leave null to show the generated cover. */
   image: string | null;
   /** Short status line drawn on the generated cover. */
   screen: string;
@@ -163,7 +165,7 @@ export const projects: Project[] = [
       'Clean ANSI terminal tables to visualize real-time inventory records.',
       'Structured file streams with validation checks to prevent data corruption.',
     ],
-    image: null,
+    image: nexusImage,
     screen: 'NEXUS_INIT // CACHE_LOADED // STREAM_STABLE',
     schema: ['buffer: non-blocking keystroke tracking', 'i/o streams: prevent text overrides', 'display: non-destructive ANSI matrices'],
   },
@@ -184,7 +186,7 @@ export const projects: Project[] = [
       'Barcode generation and CSV import/export for fast document tracking and record-keeping.',
       'Soft-delete archiving with a full audit log, so no resident record can be lost or altered without a trace.',
     ],
-    image: null,
+    image: civixiaImage,
     screen: 'SQLITE civixia_residents // AUDIT_LOG ON',
     schema: ['civixia_residents [PK: res_id]', "auth_clearance == 'ADMIN'", 'soft_delete_trigger() active'],
   },

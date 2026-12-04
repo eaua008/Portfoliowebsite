@@ -29,6 +29,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       const center = vh * 0.55;
       chrono.mobile = window.innerWidth < 1024;
       chrono.velocity = lenis.velocity;
+      chrono.scroll = window.scrollY;
       const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-hour]'));
       for (let i = 0; i < sections.length; i++) {
         const r = sections[i].getBoundingClientRect();
@@ -36,6 +37,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
           // the clock holds still while you read and turns to the next hour as the section ends
           const ease = i === sections.length - 1 ? 0 : smoothstep(0, 1, 1 - (r.bottom - center) / (vh * 0.45));
           chrono.hour = i + ease;
+          chrono.raw = i + Math.min(1, Math.max(0, (center - r.top) / r.height));
           if (activeRef.current !== i) {
             activeRef.current = i;
             setActive(i);

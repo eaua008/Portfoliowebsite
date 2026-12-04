@@ -7,6 +7,10 @@ export const chrono = {
   project: 0,
   /** Scroll velocity in px/frame, used for the time-warp effect. */
   velocity: 0,
+  /** Raw section position without easing (keeps the world moving while you read). */
+  raw: 0,
+  /** Page scroll in px, drives the fly-through. */
+  scroll: 0,
   /** Narrow screens get a lighter, centred scene. */
   mobile: false,
 };

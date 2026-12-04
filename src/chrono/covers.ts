@@ -117,7 +117,7 @@ function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, m
 
 const urls = new Map<string, string>();
 export function projectCoverUrl(p: Project, index: number, total: number): string {
-  if (p.image) return `${import.meta.env.BASE_URL}${p.image}`;
+  if (p.image) return p.image;
   const hit = urls.get(p.id);
   if (hit) return hit;
   const url = projectCover(p, index, total).toDataURL('image/jpeg', 0.85);

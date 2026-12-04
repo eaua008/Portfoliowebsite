@@ -549,7 +549,7 @@ function Capsules() {
     return projects.map((p, i) => {
       let tex: THREE.Texture;
       if (p.image) {
-        tex = loader.load(`${import.meta.env.BASE_URL}${p.image}`);
+        tex = loader.load(p.image);
       } else {
         tex = new THREE.CanvasTexture(projectCover(p, i, projects.length));
       }
@@ -576,7 +576,7 @@ function Capsules() {
     const zf = 2;
     const hs = halfSize(zf, aspect);
     const r = 3.4;
-    const cx = hs.w * 0.5;
+    const cx = hs.w * 0.58;
     const n = projects.length;
     items.forEach((it, i) => {
       const g = groups.current[i];
@@ -618,6 +618,132 @@ function Capsules() {
   );
 }
 
+
+// ---------- fly-through: you travel forward through the database as you scroll ----------
+
+const travel = { z: 0, warp: 0 };
+
+/** Updates the shared travel distance once per frame (scroll + a slow idle drift). */
+function Travel() {
+  useFrame((s, dt) => {
+    const target = chrono.scroll * 0.022 + s.clock.elapsedTime * 0.35;
+    travel.z = THREE.MathUtils.damp(travel.z, target, 3.5, dt);
+    travel.warp = THREE.MathUtils.damp(travel.warp, Math.min(1, Math.abs(chrono.velocity) / 35), 5, dt);
+  });
+  return null;
+}
+
+const GATES = 11;
+const GATE_GAP = 10;
+const GATE_LEN = GATES * GATE_GAP;
+
+/** Ring gates (index pages) spaced along the path; the camera flies through them. */
+function Gates() {
+  const groups = useRef<(THREE.Group | null)[]>([]);
+  const gates = useMemo(
+    () =>
+      Array.from({ length: GATES }, (_, i) => {
+        const r = 7.5 + (i % 3) * 1.6;
+        const solid = basic(WHITE, 0);
+        const arc = basic(i % 4 === 0 ? CYAN : WHITE, 0);
+        const ticks = basic(WHITE, 0);
+        const label = new THREE.MeshBasicMaterial({
+          map: numeralTexture(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'][i], commitHash(`gate-${i}`)),
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        });
+        const tickGeo = new THREE.PlaneGeometry(0.03, 0.35);
+        const tickList: [number, number, number][] = [];
+        for (let k = 0; k < 36; k++) {
+          const a = (k / 36) * Math.PI * 2;
+          tickList.push([Math.cos(a) * (r - 0.35), Math.sin(a) * (r - 0.35), a]);
+        }
+        return { r, solid, arc, ticks, label, tickGeo, tickList, x: ((i * 37) % 5) - 2, y: ((i * 53) % 3) - 1, spin: (i % 2 ? 1 : -1) * (0.03 + (i % 3) * 0.015), arcLen: 0.6 + (i % 4) * 0.35 };
+      }),
+    [],
+  );
+  useFrame((s) => {
+    const t = s.clock.elapsedTime;
+    gates.forEach((g, i) => {
+      const grp = groups.current[i];
+      if (!grp) return;
+      // distance ahead of the camera, wrapping so gates keep coming
+      const d = (((i * GATE_GAP - travel.z) % GATE_LEN) + GATE_LEN) % GATE_LEN;
+      grp.position.set(g.x, g.y, CAM_Z - 1 - d);
+      grp.rotation.z = t * g.spin + i;
+      const fadeFar = 1 - smoothstep(GATE_LEN * 0.55, GATE_LEN * 0.95, d);
+      const fadeNear = smoothstep(0.5, 6, d);
+      const k = fadeFar * fadeNear * (chrono.mobile ? 0.6 : 1);
+      g.solid.opacity = k * 0.16;
+      g.arc.opacity = k * 0.5;
+      g.ticks.opacity = k * 0.3;
+      g.label.opacity = k * 0.55;
+    });
+  });
+  return (
+    <group>
+      {gates.map((g, i) => (
+        <group key={i} ref={(el) => { groups.current[i] = el; }}>
+          <mesh material={g.solid}>
+            <ringGeometry args={[g.r, g.r + 0.025, 160]} />
+          </mesh>
+          <mesh material={g.arc}>
+            <ringGeometry args={[g.r + 0.12, g.r + 0.2, 64, 1, 0, g.arcLen]} />
+          </mesh>
+          <mesh material={g.arc} rotation={[0, 0, Math.PI]}>
+            <ringGeometry args={[g.r + 0.12, g.r + 0.2, 32, 1, 0, g.arcLen * 0.4]} />
+          </mesh>
+          {g.tickList.map(([x, y, a], k) => (
+            <mesh key={k} geometry={g.tickGeo} material={g.ticks} position={[x, y, 0]} rotation={[0, 0, a + Math.PI / 2]} scale={k % 9 === 0 ? [2, 1.6, 1] : 1} />
+          ))}
+          <mesh material={g.label} position={[0, g.r + 0.75, 0]}>
+            <planeGeometry args={[1.2, 0.75]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Drifting table-row fragments around the camera; they stretch into streaks when you scroll fast. */
+function Debris({ count }: { count: number }) {
+  const LEN = 70;
+  const mesh = useMemo(() => {
+    const geo = new THREE.BoxGeometry(0.03, 0.03, 0.5);
+    const mat = new THREE.MeshBasicMaterial({ color: WHITE, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+    const m = new THREE.InstancedMesh(geo, mat, count);
+    const col = new THREE.Color();
+    for (let i = 0; i < count; i++) m.setColorAt(i, col.copy(Math.random() > 0.9 ? CYAN : Math.random() > 0.5 ? WHITE : GREY));
+    return m;
+  }, [count]);
+  const seeds = useMemo(
+    () =>
+      Array.from({ length: count }, () => {
+        // keep a clear tunnel along the view axis so nothing flies through the text
+        const a = Math.random() * Math.PI * 2;
+        const r = 2.5 + Math.pow(Math.random(), 0.7) * 13;
+        return { x: Math.cos(a) * r * 1.3, y: Math.sin(a) * r * 0.75, d: Math.random() * LEN, w: 0.6 + Math.random() * 2.2, sp: 0.6 + Math.random() * 0.8 };
+      }),
+    [count],
+  );
+  const o = useMemo(() => new THREE.Object3D(), []);
+  useFrame(() => {
+    const warp = travel.warp;
+    for (let i = 0; i < count; i++) {
+      const sd = seeds[i];
+      const d = (((sd.d - travel.z * sd.sp) % LEN) + LEN) % LEN;
+      o.position.set(sd.x, sd.y, CAM_Z - 0.5 - d);
+      const fade = smoothstep(0, 4, d) * (1 - smoothstep(LEN * 0.6, LEN, d));
+      o.scale.set(sd.w * fade + 0.001, 1 * fade + 0.001, (1 + warp * 14) * fade + 0.001);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return <primitive object={mesh} />;
+}
+
 function World() {
   const { size } = useThree();
   const clockGroup = useRef<THREE.Group>(null);
@@ -644,7 +770,7 @@ function World() {
     if (g) {
       g.position.set(p.x * hs.w, p.y * hs.h, p.z);
       g.scale.setScalar(p.s);
-      g.rotation.set(p.rx + pointer.current.y * 0.05, p.ry + pointer.current.x * 0.08, 0);
+      g.rotation.set(p.rx + pointer.current.y * 0.05, p.ry + pointer.current.x * 0.08 + (chrono.raw - smoothH.current) * 0.45 + Math.sin(s.clock.elapsedTime * 0.1) * 0.06, 0);
     }
     if (relicsGroup.current && g) {
       relicsGroup.current.position.copy(g.position);
@@ -658,15 +784,33 @@ function World() {
     const collapse = smoothstep(5.4, 6, smoothH.current);
     fader.apply(p.op);
     relicFader.apply(p.op * (1 - collapse));
-    s.camera.position.x = THREE.MathUtils.damp(s.camera.position.x, pointer.current.x * 0.25, 2, dt);
-    s.camera.position.y = THREE.MathUtils.damp(s.camera.position.y, -pointer.current.y * 0.18, 2, dt);
-    s.camera.lookAt(0, 0, -2);
+    const cam = s.camera as THREE.PerspectiveCamera;
+    const t = s.clock.elapsedTime;
+    // a slow floating sway so the view is never frozen, plus a gentle orbit as you read through a section
+    const read = chrono.raw - Math.floor(chrono.raw);
+    const swayX = Math.sin(t * 0.21) * 0.35 + (read - 0.5) * 0.9;
+    const swayY = Math.sin(t * 0.17 + 1) * 0.22;
+    cam.position.x = THREE.MathUtils.damp(cam.position.x, pointer.current.x * 0.5 + swayX, 2, dt);
+    cam.position.y = THREE.MathUtils.damp(cam.position.y, -pointer.current.y * 0.3 + swayY, 2, dt);
+    cam.lookAt(swayX * 0.4, swayY * 0.3, -6);
+    // bank into each hour change, like turning through the corridor
+    const turn = smoothH.current - Math.floor(smoothH.current);
+    const dir = Math.floor(smoothH.current) % 2 ? -1 : 1;
+    cam.rotateZ(Math.sin(turn * Math.PI) * 0.07 * dir + Math.sin(t * 0.13) * 0.012);
+    const fov = FOV + travel.warp * 9;
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov = THREE.MathUtils.damp(cam.fov, fov, 6, dt);
+      cam.updateProjectionMatrix();
+    }
   });
 
   return (
     <>
       <Haze />
+      <Travel />
       <Stars count={chrono.mobile ? 900 : 1800} />
+      <Gates />
+      <Debris count={chrono.mobile ? 220 : 520} />
       <group ref={relicsGroup}>
         <Relics fader={relicFader} />
       </group>
