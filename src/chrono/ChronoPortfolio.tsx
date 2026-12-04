@@ -15,77 +15,157 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
   const lenisRef = useRef<Lenis | null>(null);
   const activeRef = useRef(0);
   const projectRef = useRef(0);
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const scenesRef = useRef<() => { id: string; y: number }[]>(() => []);
 
-  // Smooth scrolling + scroll -> clock time
+  // Smooth scrolling drives a timeline of scenes. Every section is a layer in 3D space:
+  // it flies in from deep in the void, glides while you read, then swings past toward the clock.
   useEffect(() => {
     const html = document.documentElement;
     const prevBehavior = html.style.scrollBehavior;
     html.style.scrollBehavior = 'auto';
-    const lenis = new Lenis({ autoRaf: true, lerp: 0.09, wheelMultiplier: 0.9 });
+    const lenis = new Lenis({ autoRaf: true, lerp: 0.085, wheelMultiplier: 0.9 });
     lenisRef.current = lenis;
 
-    const update = () => {
+    type Sc = { el: HTMLElement; content: HTMLElement; hour: number; project: number | null; id: string; center: boolean; start: number; L: number; read: number; baseY: number; entered: boolean };
+    let scenes: Sc[] = [];
+    let ENTER = 0;
+    let HOLD = 0;
+    let EXIT = 0;
+    const spacer = spacerRef.current!;
+
+    const measure = () => {
       const vh = window.innerHeight;
-      const center = vh * 0.55;
       chrono.mobile = window.innerWidth < 1024;
+      ENTER = vh * 0.75;
+      HOLD = vh * 0.25;
+      EXIT = vh * 0.75;
+      const OVER = vh * 0.4;
+      scenes = Array.from(document.querySelectorAll<HTMLElement>('[data-scene]')).map((el) => {
+        const content = el.querySelector<HTMLElement>('[data-content]')!;
+        content.querySelectorAll<HTMLElement>('.reveal').forEach((r, i) => (r.style.transitionDelay = `${Math.min(i, 12) * 55}ms`));
+        return {
+          el,
+          content,
+          hour: Number(el.dataset.hour),
+          project: el.dataset.project != null ? Number(el.dataset.project) : null,
+          id: el.dataset.id ?? '',
+          center: el.dataset.align === 'center',
+          start: 0,
+          L: 0,
+          read: 0,
+          baseY: 0,
+          entered: false,
+        };
+      });
+      let pos = 0;
+      scenes.forEach((sc, k) => {
+        const h = sc.content.offsetHeight;
+        sc.read = Math.max(0, h - vh);
+        sc.baseY = h < vh ? (vh - h) / 2 : 0;
+        const last = k === scenes.length - 1;
+        sc.L = ENTER + sc.read + HOLD + (last ? 0 : EXIT);
+        sc.start = k === 0 ? -ENTER : pos;
+        pos = sc.start + sc.L - OVER;
+      });
+      const lastSc = scenes[scenes.length - 1];
+      spacer.style.height = `${lastSc.start + lastSc.L + vh}px`;
+    };
+
+    const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+    const easeIn = (t: number) => t * t * t;
+    const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+
+    const update = () => {
+      const y = window.scrollY;
       chrono.velocity = lenis.velocity;
-      chrono.scroll = window.scrollY;
-      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-hour]'));
-      for (let i = 0; i < sections.length; i++) {
-        const r = sections[i].getBoundingClientRect();
-        if (center >= r.top && (center < r.bottom || i === sections.length - 1)) {
-          // the clock holds still while you read and turns to the next hour as the section ends
-          const ease = i === sections.length - 1 ? 0 : smoothstep(0, 1, 1 - (r.bottom - center) / (vh * 0.45));
-          chrono.hour = i + ease;
-          chrono.raw = i + Math.min(1, Math.max(0, (center - r.top) / r.height));
-          if (activeRef.current !== i) {
-            activeRef.current = i;
-            setActive(i);
+      chrono.scroll = y;
+      const m = chrono.mobile ? 0.45 : 1;
+      let cur = 0;
+      const ex: number[] = [];
+      scenes.forEach((sc, k) => {
+        const s = y - sc.start;
+        const last = k === scenes.length - 1;
+        const e = clamp01(s / ENTER);
+        const x = last ? 0 : clamp01((s - ENTER - sc.read - HOLD) / EXIT);
+        ex[k] = x;
+        if (s >= ENTER * 0.5) cur = k;
+        const r = Math.min(Math.max(s - ENTER, 0), sc.read);
+        const ee = easeOut(e);
+        const xx = easeIn(x);
+        const op = ee * (1 - xx);
+        const visible = op > 0.005;
+        sc.el.style.visibility = visible ? 'visible' : 'hidden';
+        sc.el.style.pointerEvents = op > 0.6 ? 'auto' : 'none';
+        if (!visible) {
+          if (sc.entered && e < 0.05) {
+            sc.entered = false;
+            sc.content.classList.remove('is-in');
           }
-          break;
+          return;
         }
-        if (i === 0 && center < r.top) chrono.hour = 0;
-      }
-      const items = Array.from(document.querySelectorAll<HTMLElement>('[data-project]'));
+        if (!sc.entered && e > 0.25) {
+          sc.entered = true;
+          sc.content.classList.add('is-in');
+        }
+        const ry0 = sc.center ? 0 : 5 * m;
+        const z = (-1100 * (1 - ee) + 520 * xx) * m;
+        const ry = ry0 + (sc.center ? 0 : 26 * (1 - ee) - 24 * xx) * m;
+        const rx = sc.center ? 10 * (1 - ee) : 0;
+        const tx = (sc.center ? 0 : 140 * (1 - ee) - 110 * xx) * m;
+        const ty = sc.baseY - r + 50 * (1 - ee) - 70 * xx;
+        sc.content.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
+        sc.content.style.opacity = op.toFixed(3);
+        const blur = 10 * (1 - ee) + 6 * xx;
+        sc.content.style.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : '';
+      });
+
+      // clock time follows the scenes: it turns as one scene leaves and the next arrives
+      const sc = scenes[cur];
+      const nx = scenes[cur + 1];
+      const x = smoothstep(0, 1, ex[cur] ?? 0);
+      chrono.hour = sc.hour + (nx ? (nx.hour - sc.hour) * x : 0);
+      chrono.raw = sc.hour + clamp01((y - sc.start) / sc.L);
       let pf = 0;
-      for (let i = 0; i < items.length; i++) {
-        const r = items[i].getBoundingClientRect();
-        if (center >= r.top) {
-          const ease = i === items.length - 1 ? 0 : smoothstep(0, 1, 1 - (r.bottom - center) / (vh * 0.5));
-          pf = i + Math.max(0, ease);
-        }
-      }
+      if (sc.project != null) pf = sc.project + (nx?.project != null ? (nx.project - sc.project) * x : 0);
+      else if (sc.hour > 3) pf = projects.length - 1;
       chrono.project = pf;
+      const act = x > 0.5 && nx ? nx.hour : sc.hour;
+      if (activeRef.current !== act) {
+        activeRef.current = act;
+        setActive(act);
+      }
       const pi = Math.round(pf);
       if (projectRef.current !== pi) {
         projectRef.current = pi;
         setActiveProject(pi);
       }
     };
-    lenis.on('scroll', update);
-    window.addEventListener('resize', update);
-    update();
 
-    // fade text in as each hour arrives
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => e.isIntersecting && e.target.classList.add('is-in')),
-      { rootMargin: '0px 0px -12% 0px' },
-    );
-    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+    const refresh = () => {
+      measure();
+      update();
+    };
+    scenesRef.current = () => scenes.map((s) => ({ id: s.id, y: Math.max(0, s.start + ENTER) }));
+    lenis.on('scroll', update);
+    window.addEventListener('resize', refresh);
+    const ro = new ResizeObserver(refresh);
+    document.querySelectorAll('[data-content]').forEach((c) => ro.observe(c));
+    refresh();
 
     return () => {
       lenis.destroy();
-      io.disconnect();
-      window.removeEventListener('resize', update);
+      ro.disconnect();
+      window.removeEventListener('resize', refresh);
       html.style.scrollBehavior = prevBehavior;
     };
   }, []);
 
   const goTo = useCallback((id: string) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    if (lenisRef.current) lenisRef.current.scrollTo(el, { offset: id === 'hero' ? 0 : -40, duration: 1.6 });
-    else el.scrollIntoView({ behavior: 'smooth' });
+    const target = scenesRef.current().find((s) => s.id === id);
+    if (!target) return;
+    if (lenisRef.current) lenisRef.current.scrollTo(target.y, { duration: 1.8 });
+    else window.scrollTo({ top: target.y, behavior: 'smooth' });
   }, []);
 
   const next = hours[Math.min(active + 1, hours.length - 1)];
@@ -110,6 +190,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
         <EducationHour />
         <ContactHour />
       </main>
+      <div ref={spacerRef} aria-hidden="true" />
 
       {active < hours.length - 1 && (
         <button
@@ -219,11 +300,30 @@ function HourLabel({ index, extra }: { index: number; extra?: string }) {
   );
 }
 
+/** One layer of the timeline. It is fixed to the screen and moved in 3D by the scroll engine. */
+function Scene({ id, hour, project, center, children, className = '' }: { id?: string; hour: number; project?: number; center?: boolean; children: ReactNode; className?: string }) {
+  return (
+    <section
+      data-scene
+      data-hour={hour}
+      data-project={project}
+      data-id={id}
+      data-align={center ? 'center' : 'left'}
+      className="chrono-scene fixed inset-0 z-10 overflow-hidden"
+      style={{ perspective: '1600px', visibility: 'hidden' }}
+    >
+      <div data-content className={`absolute inset-x-0 top-0 px-6 md:px-12 lg:px-20 py-28 will-change-transform ${center ? 'origin-center' : 'origin-left'} ${className}`}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 function Hour({ id, index, children, className = '' }: { id: string; index: number; children: ReactNode; className?: string }) {
   return (
-    <section id={id} data-hour={index} className={`relative min-h-screen px-6 md:px-12 lg:px-20 ${className}`}>
+    <Scene id={id} hour={index} className={className} center={id === 'contact'}>
       {children}
-    </section>
+    </Scene>
   );
 }
 
@@ -233,7 +333,7 @@ const col = 'w-full lg:max-w-[min(46vw,640px)]';
 
 function HeroHour({ goTo }: { goTo: (id: string) => void }) {
   return (
-    <Hour id="hero" index={0} className="flex items-center pt-24 pb-24">
+    <Hour id="hero" index={0}>
       <div className={col}>
         <HourLabel index={0} />
         <p className="reveal font-mono text-[11px] uppercase tracking-[0.3em] text-slate-400 mb-5">
@@ -271,7 +371,7 @@ function HeroHour({ goTo }: { goTo: (id: string) => void }) {
 
 function AboutHour() {
   return (
-    <Hour id="about" index={1} className="py-32 flex items-center">
+    <Hour id="about" index={1}>
       <div className={col}>
         <HourLabel index={1} extra={about.location} />
         <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">About me</h2>
@@ -313,7 +413,7 @@ function Fact({ k, v }: { k: string; v: string }) {
 
 function SkillsHour() {
   return (
-    <Hour id="skills" index={2} className="py-32 flex items-center">
+    <Hour id="skills" index={2}>
       <div className="w-full lg:max-w-[min(60vw,860px)]">
         <HourLabel index={2} extra="index: b-tree" />
         <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Skills index</h2>
@@ -350,8 +450,9 @@ function SkillsHour() {
 
 function ProjectsHour({ active }: { active: number }) {
   return (
-    <section id="projects" data-hour={3} className="relative px-6 md:px-12 lg:px-20">
-      <div className={`${col} pt-32 pb-8`}>
+    <>
+    <Scene id="projects" hour={3}>
+      <div className={col}>
         <HourLabel index={3} extra={`${projects.length} time capsules`} />
         <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Projects</h2>
         <p className="reveal mt-4 text-sm md:text-base font-light leading-relaxed text-slate-400">
@@ -365,10 +466,11 @@ function ProjectsHour({ active }: { active: number }) {
           ))}
         </ol>
       </div>
+    </Scene>
       {projects.map((p, i) => (
         <ProjectCapsule key={p.id} index={i} />
       ))}
-    </section>
+    </>
   );
 }
 
@@ -380,7 +482,7 @@ function ProjectCapsule({ index }: { index: number }) {
     if (window.innerWidth < 1024) setSrc(projectCoverUrl(p, index, projects.length));
   }, [p, index]);
   return (
-    <article data-project={index} className="min-h-screen flex items-center py-24">
+    <Scene hour={3} project={index}>
       <div className={col}>
         <div className="reveal flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">
           <span className="text-celestial-cyan">
@@ -421,7 +523,7 @@ function ProjectCapsule({ index }: { index: number }) {
           ))}
         </p>
       </div>
-    </article>
+    </Scene>
   );
 }
 
@@ -449,7 +551,7 @@ function Entry({ hash, kind, time, title, org, children }: { hash: string; kind:
 
 function ExperienceHour() {
   return (
-    <Hour id="experience" index={4} className="py-32 flex items-center">
+    <Hour id="experience" index={4}>
       <div className={col}>
         <HourLabel index={4} extra="transaction log" />
         <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Experience</h2>
@@ -471,7 +573,7 @@ function ExperienceHour() {
 
 function EducationHour() {
   return (
-    <Hour id="education" index={5} className="py-32 flex items-center">
+    <Hour id="education" index={5}>
       <div className={col}>
         <HourLabel index={5} extra="schema history" />
         <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Education</h2>
@@ -524,7 +626,7 @@ function ContactHour() {
   };
   const field = 'w-full bg-transparent border-0 border-b border-white/15 focus:border-celestial-cyan focus:outline-none py-3 text-sm text-white placeholder:text-slate-600 transition-colors';
   return (
-    <Hour id="contact" index={6} className="pt-[46vh] pb-20 flex flex-col items-center text-center">
+    <Hour id="contact" index={6} className="pt-[30vh] flex flex-col items-center text-center">
       <div className="w-full max-w-2xl">
         <div className="flex justify-center">
           <HourLabel index={6} extra="XII" />
@@ -545,13 +647,13 @@ function ContactHour() {
             </li>
           ))}
         </ul>
-        <form onSubmit={submit} className="reveal mt-16 grid gap-4 text-left">
-          <div className="grid sm:grid-cols-2 gap-4">
+        <form onSubmit={submit} className="reveal mt-12 grid gap-4 text-left">
+          <div className="grid sm:grid-cols-3 gap-4">
             <input required name="name" placeholder="Your name" className={field} />
             <input required type="email" name="email" placeholder="Your email" className={field} />
+            <input required name="subject" placeholder="Subject" className={field} />
           </div>
-          <input required name="subject" placeholder="Subject" className={field} />
-          <textarea required name="message" rows={3} placeholder="Message" className={`${field} resize-none`} />
+          <textarea required name="message" rows={2} placeholder="Message" className={`${field} resize-none`} />
           <div className="flex items-center justify-between pt-2">
             <span className="font-mono text-[11px] text-slate-500">
               {status === 'sent' ? 'Committed. Thanks, I will reply soon.' : status === 'error' ? 'Could not send. Please email me instead.' : 'BEGIN; INSERT INTO messages ...'}
@@ -561,7 +663,7 @@ function ContactHour() {
             </button>
           </div>
         </form>
-        <p className="mt-20 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-600">© {new Date().getFullYear()} {hero.name}</p>
+        <p className="mt-10 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-600">© {new Date().getFullYear()} {hero.name}</p>
       </div>
     </Hour>
   );
