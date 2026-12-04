@@ -22,13 +22,13 @@ const GREY = new THREE.Color('#8b93a1');
 type Shot = { az: number; el: number; dist: number; ty: number; shift: number; op: number };
 
 const DESKTOP: Shot[] = [
-  { az: 0.3, el: 0.06, dist: 13.5, ty: 0, shift: 0.24, op: 1 }, // I origin: front, portrait
-  { az: -0.75, el: 0.3, dist: 9.5, ty: 0.4, shift: 0.26, op: 0.85 }, // II about: swing left, lean in from above
-  { az: 0.3, el: -0.12, dist: 7.5, ty: -0.2, shift: 0.36, op: 0.4 }, // III skills: zoom into the index tree
-  { az: 1.0, el: 0.12, dist: 17, ty: 0, shift: 0.22, op: 0.45 }, // IV projects: pull back to the right
-  { az: -1.15, el: 0.95, dist: 12, ty: -1, shift: 0.25, op: 0.8 }, // V experience: rise above, look down the spiral
-  { az: 1.25, el: -0.55, dist: 11, ty: 0.5, shift: 0.25, op: 0.8 }, // VI education: drop below
-  { az: 0, el: 0, dist: 31, ty: -7, shift: 0, op: 0.9 }, // VII contact: far back, clock high above COMMIT;
+  { az: 0.3, el: 0.06, dist: 11, ty: 0, shift: 0.25, op: 1 }, // I origin: front, portrait
+  { az: -0.95, el: 0.22, dist: 9, ty: 0.2, shift: 0.27, op: 0.85 }, // II about: swing left, lean in from above
+  { az: 0.35, el: -0.1, dist: 8.5, ty: 0, shift: 0.36, op: 0.45 }, // III skills: zoom into the index tree
+  { az: 0.8, el: 0.2, dist: 13, ty: 0, shift: 0.22, op: 0.5 }, // IV projects: pull back to the right
+  { az: -0.9, el: 0.55, dist: 10, ty: 0.2, shift: 0.26, op: 0.85 }, // V experience: rise above, look down the spiral
+  { az: 1.1, el: -0.35, dist: 9, ty: 0.2, shift: 0.26, op: 0.8 }, // VI education: drop below
+  { az: 0, el: 0, dist: 26, ty: -6.2, shift: 0, op: 0.9 }, // VII contact: far back, clock high above COMMIT;
 ];
 const MOBILE: Shot[] = DESKTOP.map((p, i) => ({ ...p, dist: p.dist * 1.5, ty: i === 6 ? -7 : p.ty - 3.2, shift: 0, op: p.op * 0.5 }));
 
@@ -243,6 +243,52 @@ function circleLine(radius: number, segments = 160) {
   return new THREE.BufferGeometry().setFromPoints(pts);
 }
 
+
+// ---------- the clock rebuilds itself each hour ----------
+// Layers: 0 face, 1 outer rows, 2 middle rows, 3 inner rows, 4 gear, 5 B-tree core, 6 hands.
+// Each hour gives every layer a position, tilt and scale; the clock morphs between them as you scroll.
+type LayerPose = [px: number, py: number, pz: number, rx: number, ry: number, s: number];
+const HALF_PI = Math.PI / 2;
+const FORMS: LayerPose[][] = [
+  // I origin: assembled, with a little depth between layers
+  [[0, 0, 0, 0, 0, 1], [0, 0, 0.12, 0, 0, 1], [0, 0, 0.24, 0, 0, 1], [0, 0, 0.36, 0, 0, 1], [0, 0, 0.42, 0, 0, 1], [0, 0, 0.5, 0, 0, 1], [0, 0, 0.6, 0, 0, 1]],
+  // II about: exploded into a stack of table layers
+  [[0, 0, -2.4, 0, 0, 1.05], [0, 0, -1.2, 0.05, 0, 1], [0, 0, 0, 0, 0.05, 1], [0, 0, 1.1, -0.05, 0, 1], [0, 0, 1.9, 0, 0, 1], [0, 0, 2.7, 0, 0, 1.1], [0, 0, 3.0, 0, 0, 1]],
+  // III skills: the B-tree index pops out in front, everything else steps back
+  [[0, 0, -3.2, 0, 0, 0.95], [0, 0, -2.4, 0, 0, 1], [0, 0, -1.6, 0, 0, 1], [0, 0, -0.9, 0, 0, 1], [0, 0, -0.4, 0, 0, 1.15], [0.4, 0.3, 2.2, 0, -0.25, 1.6], [0, 0, -0.2, 0, 0, 0.9]],
+  // IV projects: rings swing open into an armillary sphere
+  [[0, 0, 0, 0, 0, 1], [0, 0, 0, 1.25, 0, 1.08], [0, 0, 0, 0, 1.3, 1.05], [0, 0, 0, -0.85, 0.6, 1.1], [0, 0, 0, 0.5, -0.4, 1], [0, 0, 0, 0, 0, 1], [0, 0, 0.3, 0, 0, 1]],
+  // V experience: rings lie flat and descend like a staircase through time
+  [[0, 3.0, 0, HALF_PI, 0, 1], [0, 1.8, 0, HALF_PI, 0, 1], [0, 0.6, 0, HALF_PI, 0, 1], [0, -0.6, 0, HALF_PI, 0, 1], [0, -1.6, 0, HALF_PI, 0, 1], [0, -2.6, 0, HALF_PI, 0, 1], [0, 3.3, 0, HALF_PI, 0, 1]],
+  // VI education: a second armillary, tipped the other way
+  [[0, 0, 0, 0.3, 0, 1], [0, 0, 0, 0.5, 0.9, 1.05], [0, 0, 0, -1.15, 0, 1.08], [0, 0, 0, 0, -1.2, 1.12], [0, 0, 0, 0.9, 0.3, 1], [0, 0, 0, 0, 0, 1], [0, 0, 0.3, 0.3, 0, 1]],
+  // VII contact: everything collapses back together at XII
+  [[0, 0, 0, 0, 0, 0.8], [0, 0, 0.05, 0, 0, 0.8], [0, 0, 0.1, 0, 0, 0.8], [0, 0, 0.15, 0, 0, 0.8], [0, 0, 0.2, 0, 0, 0.8], [0, 0, 0.25, 0, 0, 0.8], [0, 0, 0.3, 0, 0, 0.8]],
+];
+
+/** Small lights that run around a ring, like rows being read. */
+function Packets({ radius, count, speed, fader }: { radius: number; count: number; speed: number; fader: ReturnType<typeof useFader> }) {
+  const refs = useRef<(THREE.Sprite | null)[]>([]);
+  const mat = useMemo(() => fader.reg(new THREE.SpriteMaterial({ map: dotTexture(), color: CYAN, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }), 0.85), [fader]);
+  const offs = useMemo(() => Array.from({ length: count }, (_, i) => (i / count) * Math.PI * 2 + Math.random() * 0.5), [count]);
+  useFrame((s) => {
+    const t = s.clock.elapsedTime;
+    offs.forEach((o, i) => {
+      const sp = refs.current[i];
+      if (!sp) return;
+      const a = o + t * speed * (1 + (i % 3) * 0.25);
+      sp.position.set(Math.cos(a) * radius, Math.sin(a) * radius, 0.03);
+    });
+  });
+  return (
+    <>
+      {offs.map((_, i) => (
+        <sprite key={i} ref={(el) => { refs.current[i] = el; }} material={mat} scale={0.16} />
+      ))}
+    </>
+  );
+}
+
 function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
   const { reg } = fader;
   const ringA = useRef<THREE.Object3D | null>(null);
@@ -255,6 +301,8 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
   const minuteHand = useRef<THREE.Group>(null);
   const secondHand = useRef<THREE.Group>(null);
   const coreMats = useRef<THREE.MeshBasicMaterial[]>([]);
+  const numeralMats = useRef<THREE.MeshBasicMaterial[]>([]);
+  const layers = useRef<(THREE.Group | null)[]>([]);
 
   const circles = useMemo(
     () =>
@@ -288,6 +336,7 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
       const a = (i / 12) * Math.PI * 2;
       const r = 4.55;
       const mat = reg(new THREE.MeshBasicMaterial({ map: numeralTexture(n, commitHash(`hour-${n}`)), transparent: true, opacity: 0.9, depthWrite: false }), 0.9);
+      numeralMats.current[i] = mat;
       return (
         <mesh key={n} position={[Math.sin(a) * r, Math.cos(a) * r, 0]} material={mat}>
           <planeGeometry args={[0.8, 0.5]} />
@@ -366,6 +415,28 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
     if (hourHand.current) hourHand.current.rotation.z = -(hour / 12) * Math.PI * 2;
     if (minuteHand.current) minuteHand.current.rotation.z = -h * Math.PI * 2;
     if (secondHand.current) secondHand.current.rotation.z = -t * 0.35 - h * Math.PI * 4;
+    // morph every layer toward this hour's form
+    const fi = Math.max(0, Math.min(FORMS.length - 1, Math.floor(h)));
+    const fj = Math.min(FORMS.length - 1, fi + 1);
+    const ff = smoothstep(0, 1, h - fi);
+    for (let k = 0; k < 7; k++) {
+      const g = layers.current[k];
+      if (!g) continue;
+      const a = FORMS[fi][k];
+      const b = FORMS[fj][k];
+      const L = THREE.MathUtils.lerp;
+      // layers travel a slightly different path in the middle of a change, so it looks mechanical
+      const wob = Math.sin(ff * Math.PI) * (k % 2 ? 0.25 : -0.25);
+      g.position.set(L(a[0], b[0], ff) + wob * 0.6, L(a[1], b[1], ff), L(a[2], b[2], ff) + wob);
+      g.rotation.set(L(a[3], b[3], ff) + Math.sin(t * 0.3 + k) * 0.015, L(a[4], b[4], ff) + wob * 0.4, 0);
+      g.scale.setScalar(L(a[5], b[5], ff));
+    }
+    // light up the numeral the hour hand is on
+    const cur = Math.round(sampleHour(h)) % 12;
+    numeralMats.current.forEach((m, i) => {
+      const on = i === cur;
+      m.color.copy(on ? CYAN : WHITE).multiplyScalar(on ? 1.6 + Math.sin(t * 3) * 0.2 : 0.55);
+    });
     // the index tree lights up during the skills hour
     const lit = 1 - Math.min(1, Math.abs(h - 2) * 1.2);
     coreMats.current.forEach((m, i) => {
@@ -380,40 +451,56 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
 
   return (
     <group>
-      {circles}
-      <RowRing radius={3.3} count={120} depth={0.2} opacity={0.26} reg={reg} onRef={(g) => { ringA.current = g; }} />
-      <RowRing radius={2.7} count={90} depth={0.12} opacity={0.2} reg={reg} onRef={(g) => { ringB.current = g; }} alt />
-      <RowRing radius={2.0} count={64} depth={0.07} opacity={0.24} reg={reg} onRef={(g) => { ringC.current = g; }} alt />
-      <mesh ref={textRing} material={textRingMat}>
-        <ringGeometry args={[3.88, 4.02, 128, 1]} />
-      </mesh>
-      {ticks}
-      {numerals}
-      <group ref={gear}>{gearTeeth}</group>
-      <group ref={core}>{btree}</group>
-      {/* hands */}
-      <group ref={hourHand} position={[0, 0, 0.05]}>
-        <mesh material={handMat} position={[0, 0.95, 0]}>
-          <planeGeometry args={[0.07, 1.9]} />
+      <group ref={(el) => { layers.current[0] = el; }}>
+        {circles}
+        <mesh ref={textRing} material={textRingMat}>
+          <ringGeometry args={[3.88, 4.02, 128, 1]} />
         </mesh>
+        {ticks}
+        {numerals}
       </group>
-      <group ref={minuteHand} position={[0, 0, 0.06]}>
-        <mesh material={handMat} position={[0, 1.5, 0]}>
-          <planeGeometry args={[0.035, 3.0]} />
-        </mesh>
-        <mesh material={handAccent} position={[0, 3.05, 0]}>
-          <planeGeometry args={[0.09, 0.09]} />
-        </mesh>
+      <group ref={(el) => { layers.current[1] = el; }}>
+        <RowRing radius={3.3} count={120} depth={0.2} opacity={0.26} reg={reg} onRef={(g) => { ringA.current = g; }} />
+        <Packets radius={3.3} count={5} speed={0.35} fader={fader} />
       </group>
-      <group ref={secondHand} position={[0, 0, 0.07]}>
-        <mesh material={handAccent} position={[0, 1.6, 0]}>
-          <planeGeometry args={[0.01, 3.6]} />
-        </mesh>
+      <group ref={(el) => { layers.current[2] = el; }}>
+        <RowRing radius={2.7} count={90} depth={0.12} opacity={0.2} reg={reg} onRef={(g) => { ringB.current = g; }} alt />
+        <Packets radius={2.7} count={4} speed={-0.5} fader={fader} />
       </group>
-      <mesh material={handMat} position={[0, 0, 0.08]}>
-        <circleGeometry args={[0.09, 24]} />
-      </mesh>
-      <sprite material={glowMat} scale={1.6} position={[0, 0, 0.09]} />
+      <group ref={(el) => { layers.current[3] = el; }}>
+        <RowRing radius={2.0} count={64} depth={0.07} opacity={0.24} reg={reg} onRef={(g) => { ringC.current = g; }} alt />
+        <Packets radius={2.0} count={3} speed={0.7} fader={fader} />
+      </group>
+      <group ref={(el) => { layers.current[4] = el; }}>
+        <group ref={gear}>{gearTeeth}</group>
+      </group>
+      <group ref={(el) => { layers.current[5] = el; }}>
+        <group ref={core}>{btree}</group>
+      </group>
+      <group ref={(el) => { layers.current[6] = el; }}>
+        <group ref={hourHand} position={[0, 0, 0.05]}>
+          <mesh material={handMat} position={[0, 0.95, 0]}>
+            <planeGeometry args={[0.07, 1.9]} />
+          </mesh>
+        </group>
+        <group ref={minuteHand} position={[0, 0, 0.06]}>
+          <mesh material={handMat} position={[0, 1.5, 0]}>
+            <planeGeometry args={[0.035, 3.0]} />
+          </mesh>
+          <mesh material={handAccent} position={[0, 3.05, 0]}>
+            <planeGeometry args={[0.09, 0.09]} />
+          </mesh>
+        </group>
+        <group ref={secondHand} position={[0, 0, 0.07]}>
+          <mesh material={handAccent} position={[0, 1.6, 0]}>
+            <planeGeometry args={[0.01, 3.6]} />
+          </mesh>
+        </group>
+        <mesh material={handMat} position={[0, 0, 0.08]}>
+          <circleGeometry args={[0.09, 24]} />
+        </mesh>
+        <sprite material={glowMat} scale={1.6} position={[0, 0, 0.09]} />
+      </group>
     </group>
   );
 }
@@ -510,33 +597,6 @@ function Ripple({ fader }: { fader: ReturnType<typeof useFader> }) {
     <mesh ref={ref} material={mat} visible={false}>
       <ringGeometry args={[3.9, 4.0, 128]} />
     </mesh>
-  );
-}
-
-/** Descending rings for the experience and education hours: a spiral timeline into the void. */
-function TimelineRings({ fader }: { fader: ReturnType<typeof useFader> }) {
-  const ref = useRef<THREE.Group>(null);
-  const mats = useMemo(() => Array.from({ length: 9 }, (_, i) => basic(i % 3 === 0 ? CYAN : WHITE, 0)), []);
-  const smooth = useRef(0);
-  void fader;
-  useFrame((s, dt) => {
-    smooth.current = THREE.MathUtils.damp(smooth.current, chrono.hour, 4, dt);
-    const h = smooth.current;
-    const w = smoothstep(3.4, 4, h) * (1 - smoothstep(5.4, 5.9, h));
-    if (!ref.current) return;
-    ref.current.visible = w > 0.01;
-    ref.current.position.y = (h - 4) * 3.2;
-    ref.current.rotation.y = s.clock.elapsedTime * 0.05;
-    mats.forEach((m, i) => (m.opacity = w * (0.22 + (i % 3 === 0 ? 0.2 : 0))));
-  });
-  return (
-    <group ref={ref}>
-      {mats.map((m, i) => (
-        <mesh key={i} material={m} position={[0, -i * 1.4, 0]} rotation={[Math.PI / 2 - 0.25, 0, i * 0.4]}>
-          <ringGeometry args={[2.2 + i * 0.08, 2.24 + i * 0.08, 96]} />
-        </mesh>
-      ))}
-    </group>
   );
 }
 
@@ -910,9 +970,6 @@ function World() {
         <Scanner fader={fader} />
         <HalftonePortrait />
         <Ripple fader={fader} />
-      </group>
-      <group position={[0, 0, -1]}>
-        <TimelineRings fader={fader} />
       </group>
       <group ref={rig}>
         <group position={[0, 0, -CAM_Z]}>
