@@ -17,8 +17,10 @@
 }
 
 /* Base resets & Customizations */
-html {
+html:not(.lenis) {
   scroll-behavior: smooth;
+}
+html {
   background-color: var(--color-anime-black);
 }
 
@@ -220,4 +222,257 @@ body {
 }
 .shutter-reveal:hover::after {
   transform: translateX(101%);
+}
+
+/* ---------- Anime / manga scroll story ---------- */
+
+/* RGB-split glitch title: duplicates the text in two accent colours */
+.glitch {
+  position: relative;
+  display: inline-block;
+}
+.glitch::before,
+.glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.glitch::before {
+  color: #ef4444;
+  transform: translate(-3px, 0);
+  clip-path: inset(0 0 55% 0);
+  animation: glitch-a 3.2s infinite steps(1);
+  opacity: 0.8;
+}
+.glitch::after {
+  color: #a5f3fc;
+  transform: translate(3px, 0);
+  clip-path: inset(50% 0 0 0);
+  animation: glitch-b 2.7s infinite steps(1);
+  opacity: 0.8;
+}
+@keyframes glitch-a {
+  0%, 86%, 100% { transform: translate(-3px, 0); clip-path: inset(0 0 55% 0); }
+  88% { transform: translate(-10px, 2px); clip-path: inset(10% 0 70% 0); }
+  91% { transform: translate(6px, -2px); clip-path: inset(40% 0 30% 0); }
+  94% { transform: translate(-6px, 0); clip-path: inset(70% 0 5% 0); }
+}
+@keyframes glitch-b {
+  0%, 80%, 100% { transform: translate(3px, 0); clip-path: inset(50% 0 0 0); }
+  83% { transform: translate(9px, -1px); clip-path: inset(20% 0 55% 0); }
+  87% { transform: translate(-7px, 2px); clip-path: inset(60% 0 15% 0); }
+}
+
+/* Chapter title cards slam in like an anime episode card */
+.chapter-card .chapter-ep,
+.chapter-card .chapter-title,
+.chapter-card .chapter-kana,
+.chapter-card .chapter-line,
+.chapter-card .chapter-sfx {
+  opacity: 0;
+  transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1), letter-spacing 0.8s ease;
+}
+.chapter-card .chapter-ep { transform: translateX(-40px); }
+.chapter-card .chapter-title { transform: scale(1.25) skewX(-8deg); transition-delay: 0.08s; }
+.chapter-card .chapter-kana { transform: translateY(20px); letter-spacing: 1em; transition-delay: 0.2s; }
+.chapter-card .chapter-line { transform: translateY(20px); transition-delay: 0.3s; }
+.chapter-card .chapter-sfx { transform: scale(0.4) rotate(-12deg); transition-delay: 0.25s; }
+.chapter-card.is-visible .chapter-ep,
+.chapter-card.is-visible .chapter-title,
+.chapter-card.is-visible .chapter-kana,
+.chapter-card.is-visible .chapter-line {
+  opacity: 1;
+  transform: none;
+}
+.chapter-card.is-visible .chapter-kana { letter-spacing: 0.4em; }
+.chapter-card.is-visible .chapter-sfx { opacity: 0.12; transform: rotate(-6deg); }
+.chapter-title {
+  color: #f8f9fa;
+  text-shadow: 4px 4px 0 #050507, 9px 9px 0 rgba(209, 247, 255, 0.45);
+}
+
+/* Hero entrance */
+.hero-intro > * {
+  animation: hero-in 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.hero-intro > *:nth-child(2) { animation-delay: 0.1s; }
+.hero-intro > *:nth-child(3) { animation-delay: 0.2s; }
+.hero-intro > *:nth-child(4) { animation-delay: 0.3s; }
+.hero-intro > *:nth-child(5) { animation-delay: 0.4s; }
+@keyframes hero-in {
+  from { opacity: 0; transform: translateY(30px) skewY(3deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Manga-style hard offset shadow button */
+.manga-btn {
+  box-shadow: 5px 5px 0 #d1f7ff;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.manga-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0 #d1f7ff;
+}
+.manga-btn:active {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0 #d1f7ff;
+}
+
+/* Film grain over the 3D layer */
+.manga-grain {
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- Manga panels (sections drawn inside the story) ---------- */
+.manga-panel {
+  position: relative;
+  border: 4px solid #050507;
+  outline: 2px solid #f8f9fa;
+  box-shadow: 10px 10px 0 rgba(209, 247, 255, 0.35);
+  transform: rotate(var(--tilt, 0deg)) translateY(40px) scale(0.94) skewY(2deg);
+  opacity: 0.35;
+  transition: opacity 0.5s ease, transform 0.9s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+.stop-active .manga-panel {
+  opacity: 1;
+  transform: rotate(var(--tilt, 0deg));
+}
+.manga-paper {
+  background: #f4f4f0;
+  color: #050507;
+}
+.manga-ink {
+  background: #0a0b0f;
+  color: #f1f5f9;
+  border-color: #f8f9fa;
+  outline-color: #050507;
+}
+.manga-accent {
+  background: #d1f7ff;
+  color: #050507;
+  box-shadow: 10px 10px 0 rgba(248, 249, 250, 0.3);
+}
+/* screentone corner */
+.manga-fx-halftone::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 55%;
+  height: 55%;
+  pointer-events: none;
+  background-image: radial-gradient(#050507 1.1px, transparent 1.3px);
+  background-size: 7px 7px;
+  -webkit-mask-image: linear-gradient(315deg, rgba(0, 0, 0, 0.35), transparent 60%);
+  mask-image: linear-gradient(315deg, rgba(0, 0, 0, 0.35), transparent 60%);
+}
+/* focus lines in dark panels */
+.manga-fx-lines::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg at 85% 15%, rgba(255, 255, 255, 0.06) 0deg 1.2deg, transparent 1.2deg 7deg);
+  -webkit-mask-image: radial-gradient(circle at 85% 15%, transparent 18%, #000 75%);
+  mask-image: radial-gradient(circle at 85% 15%, transparent 18%, #000 75%);
+}
+.manga-panel > * {
+  position: relative;
+  z-index: 1;
+}
+.manga-caption {
+  display: inline-block;
+  align-self: flex-start;
+  width: fit-content;
+  background: #050507;
+  color: #f8f9fa;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+}
+.manga-ink .manga-caption {
+  background: #f8f9fa;
+  color: #050507;
+}
+.manga-bubble {
+  position: relative;
+  background: #fff;
+  color: #050507;
+  border: 3px solid #050507;
+  border-radius: 28px;
+  padding: 16px 22px;
+  font-weight: 800;
+  line-height: 1.3;
+  box-shadow: 4px 4px 0 #050507;
+}
+.manga-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -18px;
+  width: 26px;
+  height: 20px;
+  background: #fff;
+  border-right: 3px solid #050507;
+  border-bottom: 3px solid #050507;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.manga-bubble-left::after { left: 36px; transform: skewX(-25deg); }
+.manga-bubble-right::after { right: 36px; transform: scaleX(-1) skewX(-25deg); }
+.manga-sfx {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manga-panel { transition: none; opacity: 1; transform: rotate(var(--tilt, 0deg)); }
+  .glitch::before,
+  .glitch::after,
+  .hero-intro > * {
+    animation: none;
+  }
+}
+
+/* ---------- 3D world: titles floating behind each episode ---------- */
+.world-title {
+  white-space: nowrap;
+  text-align: center;
+  line-height: 0.85;
+}
+.world-title-ep {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  letter-spacing: 0.6em;
+  text-transform: uppercase;
+  color: #d1f7ff;
+  opacity: 0.6;
+}
+.world-title-text {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  font-size: 220px;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  color: transparent;
+  -webkit-text-stroke: 3px rgba(248, 249, 250, 0.32);
+}
+.world-title-kana {
+  font-family: var(--font-sans);
+  font-weight: 900;
+  font-size: 64px;
+  letter-spacing: 0.5em;
+  color: rgba(248, 249, 250, 0.18);
+}
+
+.episode-hud {
+  animation: hud-in 0.7s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+@keyframes hud-in {
+  from { opacity: 0; transform: translateX(-30px) skewX(-12deg); }
+  to { opacity: 1; transform: none; }
 }
