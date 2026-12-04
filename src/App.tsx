@@ -1,124 +1,82 @@
-import { useState, useEffect } from 'react';
-import Navbar from './components/Navbar';
-import Hero from './components/Hero';
-import About from './components/About';
-import Skills from './components/Skills';
-import Projects from './components/Projects';
-import Experience from './components/Experience';
-import Education from './components/Education';
-import Contact from './components/Contact';
-import Footer from './components/Footer';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import ClassicSite from './ClassicSite';
+
+// The 3D clock world loads on demand so the 2D page stays light.
+const ChronoPortfolio = lazy(() => import('./chrono/ChronoPortfolio'));
+
+type ViewMode = '3d' | '2d';
+const STORAGE_KEY = 'portfolio-view-mode';
+
+function supportsWebGL(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+function initialMode(): ViewMode {
+  if (!supportsWebGL()) return '2d';
+  const param = new URLSearchParams(window.location.search).get('view');
+  if (param === '2d' || param === '3d') return param;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === '2d' || saved === '3d') return saved;
+  } catch {
+    /* storage unavailable */
+  }
+  // people who ask for less motion get the 2D page unless they choose 3D
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return '2d';
+  return '3d';
+}
+
+function Loading() {
+  return (
+    <div className="fixed inset-0 flex flex-col items-center justify-center bg-anime-black font-mono text-[10px] uppercase tracking-[0.3em] text-slate-500">
+      <div className="mb-6 h-14 w-14 animate-spin rounded-full border border-white/10 border-t-celestial-cyan" />
+      Restoring snapshot
+    </div>
+  );
+}
 
 export default function App() {
-  const [activeSection, setActiveSection] = useState('hero');
+  const [mode, setMode] = useState<ViewMode>(initialMode);
+  const webgl = supportsWebGL();
 
-  useEffect(() => {
-    // Scroll event listener for navigation link activation
-    const handleScroll = () => {
-      const sections = ['hero', 'about', 'skills', 'projects', 'experience', 'education', 'contact'];
-      const scrollPosition = window.scrollY + 250; // Trigger threshold offset
-
-      for (const section of sections) {
-        const el = document.getElementById(section);
-        if (el) {
-          const top = el.offsetTop;
-          const height = el.offsetHeight;
-          if (scrollPosition >= top && scrollPosition < top + height) {
-            setActiveSection(section);
-            break;
-          }
-        }
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    // Run initial execution
-    handleScroll();
-
-    return () => window.removeEventListener('scroll', handleScroll);
+  const switchMode = useCallback((next: ViewMode) => {
+    setMode(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
+    window.scrollTo({ top: 0 });
   }, []);
 
-  const scrollToSection = (id: string) => {
-    const element = document.getElementById(id);
-    if (element) {
-      const offset = 80; // Height of sticky navbar
-      const bodyRect = document.body.getBoundingClientRect().top;
-      const elementRect = element.getBoundingClientRect().top;
-      const elementPosition = elementRect - bodyRect;
-      const offsetPosition = elementPosition - offset;
+  useEffect(() => {
+    document.documentElement.dataset.view = mode;
+  }, [mode]);
 
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: 'smooth'
-      });
-    }
-  };
+  if (mode === '3d') {
+    return (
+      <Suspense fallback={<Loading />}>
+        <ChronoPortfolio onSwitch2D={() => switchMode('2d')} />
+      </Suspense>
+    );
+  }
 
   return (
-    <div className="relative w-full overflow-hidden bg-anime-black text-slate-100 selection:bg-white/20 selection:text-white" id="app-root-frame">
-      {/* Anime Editorial Technical Effects Overlay */}
-      <div className="scanlines" id="app-scanlines" />
-      <div className="vignette" id="app-vignette" />
-      <div className="editorial-grid" id="app-editorial-grid" />
-
-      {/* Decorative vertical coordinates overlay on the left margin (purely visual & extremely subtle) */}
-      <div className="fixed left-4 bottom-12 z-20 hidden lg:flex flex-col items-center gap-4 text-[9px] font-mono text-slate-500 tracking-widest uppercase [writing-mode:vertical-lr] select-none">
-        <span>EST. 2023 // STUDENT DEVELOPER</span>
-        <div className="w-[1px] h-12 bg-white/15" />
-      </div>
-
-      {/* Decorative page index indicator on the right margin */}
-      <div className="fixed right-6 top-1/2 -translate-y-1/2 z-20 hidden lg:flex flex-col items-end gap-2 text-[10px] font-mono text-slate-500 select-none">
-        {['hero', 'about', 'skills', 'projects', 'experience', 'education', 'contact'].map((sect, idx) => (
-          <button
-            key={sect}
-            onClick={() => scrollToSection(sect)}
-            className={`flex items-center gap-2 transition-all duration-300 group hover:text-white ${
-              activeSection === sect ? 'text-white' : 'text-slate-600'
-            }`}
-          >
-            <span className="opacity-0 group-hover:opacity-100 transition-opacity uppercase tracking-wider text-[8px]">
-              {sect === 'hero' ? '00' : `0${idx}`} {sect}
-            </span>
-            <div className={`h-[1px] transition-all duration-300 ${
-              activeSection === sect ? 'w-8 bg-white' : 'w-4 bg-white/20'
-            }`} />
-          </button>
-        ))}
-      </div>
-
-      {/* Navigation Header */}
-      <Navbar activeSection={activeSection} />
-
-      {/* Main Structural Layout */}
-      <main id="app-main-sections" className="relative z-10">
-        {/* Hero Section with Giant Monumental Mechanism */}
-        <Hero 
-          onContactClick={() => scrollToSection('contact')} 
-          onProjectsClick={() => scrollToSection('projects')} 
-        />
-        
-        {/* Section 01: About */}
-        <About />
-        
-        {/* Section 02: Skills */}
-        <Skills />
-        
-        {/* Section 03: Projects */}
-        <Projects />
-        
-        {/* Section 04: Experience */}
-        <Experience />
-        
-        {/* Section 05: Education */}
-        <Education />
-        
-        {/* Section 06: Contact */}
-        <Contact />
-      </main>
-
-      {/* Minimal Footer */}
-      <Footer />
-    </div>
+    <>
+      <ClassicSite />
+      {webgl && (
+        <button
+          onClick={() => switchMode('3d')}
+          className="fixed bottom-5 right-5 z-50 border border-white/15 bg-anime-black/80 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-300 backdrop-blur hover:border-white/40 hover:text-white"
+        >
+          3D view
+        </button>
+      )}
+    </>
   );
 }
