@@ -249,6 +249,16 @@ function circleLine(radius: number, segments = 160) {
 // Each hour gives every layer a position, tilt and scale; the clock morphs between them as you scroll.
 type LayerPose = [px: number, py: number, pz: number, rx: number, ry: number, s: number];
 const HALF_PI = Math.PI / 2;
+/** Per hour: outer magic circle tilt [rx, ry], then the big sigil ring tilt [rx, ry]. */
+const MAGIC_TILT: [number, number, number, number][] = [
+  [0.35, -0.25, -0.5, 0.45], // I
+  [0.95, 0.3, -0.7, 0.9], // II
+  [-0.55, 0.85, 1.0, 0.2], // III
+  [1.15, -0.25, -0.3, -1.1], // IV
+  [0.3, -1.0, 1.1, 0.6], // V
+  [-1.0, 0.5, 0.5, -0.85], // VI
+  [0.2, 0.15, -0.25, 0.3], // VII
+];
 const FORMS: LayerPose[][] = [
   // I origin: assembled, with a little depth between layers
   [[0, 0, 0, 0, 0, 1], [0, 0, 0.12, 0, 0, 1], [0, 0, 0.24, 0, 0, 1], [0, 0, 0.36, 0, 0, 1], [0, 0, 0.42, 0, 0, 1], [0, 0, 0.5, 0, 0, 1], [0, 0, 0.6, 0, 0, 1]],
@@ -305,6 +315,8 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
   const layers = useRef<(THREE.Group | null)[]>([]);
   const magicOuter = useRef<THREE.Mesh>(null);
   const magicInner = useRef<THREE.Mesh>(null);
+  const tiltOuter = useRef<THREE.Group>(null);
+  const tiltInner = useRef<THREE.Group>(null);
   const magicMats = useMemo(() => {
     const S = chrono.mobile ? 1024 : 2048;
     const outer = magicRimTexture('CHRONO_DB · SELECT * FROM timeline ORDER BY commit_at DESC · BEGIN · COMMIT · ROLLBACK TO SAVEPOINT', 9, S, { nodes: 12, node: 'diamond', ticks: 360, sigilEvery: 6, arcs: 24, star: 12 });
@@ -461,6 +473,15 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
     // the circle turns slowly on its own and a little more with each hour
     if (magicOuter.current) magicOuter.current.rotation.z = t * 0.025 + smoothHour.current * 0.35;
     if (magicInner.current) magicInner.current.rotation.z = -t * 0.04 - smoothHour.current * 0.5;
+    // like the inner row rings, the magic circles swing out of the clock face in 3D, a new angle each hour
+    const hh = smoothHour.current;
+    const i0 = Math.max(0, Math.min(MAGIC_TILT.length - 1, Math.floor(hh)));
+    const i1 = Math.min(MAGIC_TILT.length - 1, i0 + 1);
+    const f = smoothstep(0, 1, hh - i0);
+    const L = THREE.MathUtils.lerp;
+    const [a, b] = [MAGIC_TILT[i0], MAGIC_TILT[i1]];
+    if (tiltOuter.current) tiltOuter.current.rotation.set(L(a[0], b[0], f) + Math.sin(t * 0.21) * 0.06, L(a[1], b[1], f) + Math.cos(t * 0.17) * 0.06, 0);
+    if (tiltInner.current) tiltInner.current.rotation.set(L(a[2], b[2], f) + Math.cos(t * 0.15) * 0.05, L(a[3], b[3], f) + Math.sin(t * 0.19) * 0.05, 0);
   });
 
   return (
@@ -473,12 +494,16 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
         {ticks}
         {numerals}
         {/* magic circle around the clock: an outer rim and a counter-turning sigil ring */}
-        <mesh ref={magicOuter} material={magicMats.outer} position={[0, 0, -0.05]}>
-          <planeGeometry args={[12.4, 12.4]} />
-        </mesh>
-        <mesh ref={magicInner} material={magicMats.inner} position={[0, 0, -0.04]}>
-          <planeGeometry args={[17.2, 17.2]} />
-        </mesh>
+        <group ref={tiltOuter}>
+          <mesh ref={magicOuter} material={magicMats.outer} position={[0, 0, -0.05]}>
+            <planeGeometry args={[12.4, 12.4]} />
+          </mesh>
+        </group>
+        <group ref={tiltInner}>
+          <mesh ref={magicInner} material={magicMats.inner} position={[0, 0, -0.04]}>
+            <planeGeometry args={[17.2, 17.2]} />
+          </mesh>
+        </group>
       </group>
       <group ref={(el) => { layers.current[1] = el; }}>
         <RowRing radius={3.3} count={120} depth={0.2} opacity={0.26} reg={reg} onRef={(g) => { ringA.current = g; }} />
