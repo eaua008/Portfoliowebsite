@@ -13,6 +13,14 @@ export const chrono = {
   scroll: 0,
   /** How far the 3D view is framed to the right (fraction of screen width). */
   shift: 0,
+  /** Scene position along the timeline (scene index + transition), drives the camera tour. */
+  scene: 0,
+  /** Fixed DOM layers for each scene; the 3D view places them in the world. */
+  sceneEls: [] as HTMLElement[],
+  sceneHours: [] as number[],
+  sceneProjects: [] as (number | null)[],
+  /** Bumped whenever the scenes are re-measured. */
+  layoutVersion: 0,
   /** Narrow screens get a lighter, centred scene. */
   mobile: false,
 };

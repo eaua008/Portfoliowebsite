@@ -41,7 +41,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       ENTER = vh * 0.75;
       HOLD = vh * 0.25;
       EXIT = vh * 0.75;
-      const OVER = vh * 0.4;
+      const OVER = vh * 0.6;
       scenes = Array.from(document.querySelectorAll<HTMLElement>('[data-scene]')).map((el) => {
         const content = el.querySelector<HTMLElement>('[data-content]')!;
         content.querySelectorAll<HTMLElement>('.reveal').forEach((r, i) => (r.style.transitionDelay = `${Math.min(i, 12) * 55}ms`));
@@ -69,6 +69,10 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
         sc.start = k === 0 ? -ENTER : pos;
         pos = sc.start + sc.L - OVER;
       });
+      chrono.sceneEls = scenes.map((sc) => sc.el);
+      chrono.sceneHours = scenes.map((sc) => sc.hour);
+      chrono.sceneProjects = scenes.map((sc) => sc.project);
+      chrono.layoutVersion++;
       const lastSc = scenes[scenes.length - 1];
       spacer.style.height = `${lastSc.start + lastSc.L + vh}px`;
     };
@@ -81,7 +85,6 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       const y = window.scrollY;
       chrono.velocity = lenis.velocity;
       chrono.scroll = y;
-      const m = chrono.mobile ? 0.45 : 1;
       let cur = 0;
       const ex: number[] = [];
       scenes.forEach((sc, k) => {
@@ -94,7 +97,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
         const r = Math.min(Math.max(s - ENTER, 0), sc.read);
         const ee = easeOut(e);
         const xx = easeIn(x);
-        const op = ee * (1 - xx);
+        const op = Math.min(1, e * 2.2) * (1 - Math.max(0, (x - 0.45) / 0.55));
         const visible = op > 0.01;
         sc.el.style.visibility = visible ? 'visible' : 'hidden';
         sc.el.style.pointerEvents = op > 0.6 ? 'auto' : 'none';
@@ -109,14 +112,11 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
           sc.entered = true;
           sc.content.classList.add('is-in');
         }
-        // Sections ride an orbit around the clock: they swing in from the right side of the
-        // world, settle facing you, and swing out to the left as the clock turns to the next hour.
-        const R = (chrono.mobile ? 900 : 1500);
-        const theta = (62 * (1 - ee) - 62 * xx) * (chrono.mobile ? 0.7 : 1);
-        const lift = sc.baseY - r + 30 * (1 - ee) - 30 * xx;
-        const settle = sc.center ? 0 : 3 * m;
-        sc.content.style.transform = `translate3d(0, ${lift.toFixed(1)}px, ${(-R).toFixed(0)}px) rotateY(${(theta + settle).toFixed(2)}deg) translate3d(0, 0, ${R.toFixed(0)}px)`;
-        sc.content.style.opacity = Math.min(1, op * 1.15).toFixed(3);
+        // The panel itself is placed in the 3D world by the scene (it pans with the camera);
+        // here we only scroll long content inside it and fade it at the ends.
+        const ty = sc.baseY - r;
+        sc.content.style.transform = `translate3d(0, ${ty.toFixed(1)}px, 0)`;
+        sc.content.style.opacity = (Math.min(1, e * 2.2) * (1 - Math.max(0, (x - 0.45) / 0.55))).toFixed(3);
       });
 
       // clock time follows the scenes: it turns as one scene leaves and the next arrives
@@ -124,6 +124,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       const nx = scenes[cur + 1];
       const x = smoothstep(0, 1, ex[cur] ?? 0);
       chrono.hour = sc.hour + (nx ? (nx.hour - sc.hour) * x : 0);
+      chrono.scene = cur + (nx ? x : 0);
       chrono.raw = sc.hour + clamp01((y - sc.start) / sc.L);
       let pf = 0;
       if (sc.project != null) pf = sc.project + (nx?.project != null ? (nx.project - sc.project) * x : 0);
@@ -319,7 +320,7 @@ function Scene({ id, hour, project, center, children, className = '' }: { id?: s
       data-id={id}
       data-align={center ? 'center' : 'left'}
       className="chrono-scene fixed inset-0 z-10 overflow-hidden"
-      style={{ perspective: '1800px', visibility: 'hidden' }}
+      style={{ visibility: 'hidden', transformOrigin: '0 0' }}
     >
       <div data-content className={`absolute inset-x-0 top-0 px-6 md:px-12 lg:px-20 py-28 ${className}`} style={{ willChange: 'transform, opacity' }}>
         {children}

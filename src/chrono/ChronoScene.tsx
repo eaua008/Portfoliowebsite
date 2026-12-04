@@ -909,6 +909,101 @@ function AdaptiveQuality() {
   return null;
 }
 
+
+// ---------- text panels live in the world ----------
+// Each section's DOM layer is a screen-sized panel anchored in 3D space. At its own camera stop the panel
+// fills the screen exactly (flat and readable); as the camera travels, the panel pans, tilts and scales
+// with the rest of the world. We project its four world corners each frame and map the layer onto them.
+
+function solveHomography(dst: number[][], W: number, H: number): number[] | null {
+  const src = [[0, 0], [W, 0], [W, H], [0, H]];
+  const A: number[][] = [];
+  const bv: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i];
+    const [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+    bv.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+    bv.push(v);
+  }
+  // Gaussian elimination
+  const n = 8;
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    if (Math.abs(A[piv][c]) < 1e-12) return null;
+    [A[c], A[piv]] = [A[piv], A[c]];
+    [bv[c], bv[piv]] = [bv[piv], bv[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = A[r][c] / A[c][c];
+      if (f === 0) continue;
+      for (let k = c; k < n; k++) A[r][k] -= f * A[c][k];
+      bv[r] -= f * bv[c];
+    }
+  }
+  return bv.map((v, i) => v / A[i][i]);
+}
+
+function shotForScene(i: number): Shot {
+  const list = chrono.mobile ? MOBILE : DESKTOP;
+  const hour = chrono.sceneHours[i] ?? 0;
+  const base = { ...list[Math.max(0, Math.min(list.length - 1, hour))] };
+  const pj = chrono.sceneProjects[i];
+  if (hour === 3) {
+    // walk around the clock from project to project
+    const step = pj == null ? 0 : pj + 1;
+    base.az += step * 0.3;
+    base.el += (step % 2 ? 0.06 : -0.04) * (step ? 1 : 0);
+    base.ty += step % 2 ? 0.25 : -0.2;
+  }
+  return base;
+}
+
+function lerpShots(t: number): Shot {
+  const n = Math.max(1, chrono.sceneHours.length);
+  const i = Math.max(0, Math.min(n - 1, Math.floor(t)));
+  const j = Math.min(n - 1, i + 1);
+  const f = smoothstep(0, 1, THREE.MathUtils.clamp(t - i, 0, 1));
+  const a = shotForScene(i);
+  const b = shotForScene(j);
+  const L = THREE.MathUtils.lerp;
+  return { az: L(a.az, b.az, f), el: L(a.el, b.el, f), dist: L(a.dist, b.dist, f), ty: L(a.ty, b.ty, f), shift: L(a.shift, b.shift, f), op: L(a.op, b.op, f) };
+}
+
+function placeCamera(cam: THREE.PerspectiveCamera, shot: Shot, W: number, H: number, az: number, el: number, dist: number) {
+  cam.position.set(Math.sin(az) * Math.cos(el) * dist, shot.ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
+  cam.lookAt(0, shot.ty, 0);
+  const shiftPx = shot.shift * W;
+  if (Math.abs(shiftPx) > 0.5) cam.setViewOffset(W, H, -shiftPx, 0, W, H);
+  else if (cam.view) cam.clearViewOffset();
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+}
+
+/** World corners of each panel, computed from that scene's resting camera. */
+function computeAnchors(W: number, H: number): THREE.Vector3[][] {
+  const cam = new THREE.PerspectiveCamera(FOV, W / H, 0.1, 200);
+  const out: THREE.Vector3[][] = [];
+  const fwd = new THREE.Vector3();
+  for (let i = 0; i < chrono.sceneHours.length; i++) {
+    const shot = shotForScene(i);
+    placeCamera(cam, shot, W, H, shot.az, shot.el, shot.dist);
+    cam.getWorldDirection(fwd);
+    // panel floats between the camera and the clock
+    const D = shot.dist * 0.55;
+    const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => {
+      const p = new THREE.Vector3(x, y, 0.5).unproject(cam);
+      const dir = p.sub(cam.position).normalize();
+      const tt = D / dir.dot(fwd);
+      return cam.position.clone().addScaledVector(dir, tt);
+    });
+    out.push(corners);
+  }
+  return out;
+}
+
 function World() {
   const { size } = useThree();
   const rig = useRef<THREE.Group>(null);
@@ -924,30 +1019,53 @@ function World() {
     return () => window.removeEventListener('pointermove', onMove);
   }, []);
 
+  const anchors = useRef<{ key: string; list: THREE.Vector3[][] }>({ key: '', list: [] });
+  const tmp = useMemo(() => new THREE.Vector3(), []);
+  const smoothScene = useRef(0);
+
   useFrame((s, dt) => {
-    // slower damping than the text, so the camera glides between viewpoints
+    // the camera glides between scene stops; text panels are attached to the world, so they glide with it
     smoothH.current = THREE.MathUtils.damp(smoothH.current, chrono.hour, 2.4, dt);
+    smoothScene.current = THREE.MathUtils.damp(smoothScene.current, chrono.scene, 2.6, dt);
+    const sc = smoothScene.current;
     const h = smoothH.current;
-    const shot = lerpShot(chrono.mobile ? MOBILE : DESKTOP, h);
+    const shot = lerpShots(sc);
     const t = s.clock.elapsedTime;
     const read = chrono.raw - Math.floor(chrono.raw);
-    const az = shot.az + (read - 0.5) * 0.16 + pointer.current.x * 0.05 + Math.sin(t * 0.13) * 0.02;
-    const el = shot.el - pointer.current.y * 0.035 + Math.sin(t * 0.11) * 0.015;
-    // zoom out a little mid-transition, like a camera pulling back while it travels
-    const travelPull = Math.sin((h - Math.floor(h)) * Math.PI) * 2.2;
-    const dist = shot.dist + travelPull;
-    target.set(0, shot.ty, 0);
+    const az = shot.az + (read - 0.5) * 0.08 + pointer.current.x * 0.04 + Math.sin(t * 0.13) * 0.012;
+    const el = shot.el - pointer.current.y * 0.03 + Math.sin(t * 0.11) * 0.01;
+    // pull back a little mid-move, like a camera travelling between marks
+    const dist = shot.dist + Math.sin((sc - Math.floor(sc)) * Math.PI) * 1.6;
     const cam = s.camera as THREE.PerspectiveCamera;
-    cam.position.set(Math.sin(az) * Math.cos(el) * dist, shot.ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
-    cam.lookAt(target);
+    const fov = FOV + travel.warp * 2;
+    cam.fov = THREE.MathUtils.damp(cam.fov, fov, 6, dt);
     chrono.shift = shot.shift;
-    // frame the clock to the side so the text keeps its space
-    const shiftPx = shot.shift * size.width;
-    if (Math.abs(shiftPx) > 0.5) cam.setViewOffset(size.width, size.height, -shiftPx, 0, size.width, size.height);
-    else if (cam.view) cam.clearViewOffset();
-    const fov = FOV + travel.warp * 2.5;
-    if (Math.abs(cam.fov - fov) > 0.01) cam.fov = THREE.MathUtils.damp(cam.fov, fov, 6, dt);
-    cam.updateProjectionMatrix();
+    placeCamera(cam, shot, size.width, size.height, az, el, dist);
+    void target;
+
+    // place each section's text panel in the world
+    const key = `${size.width}x${size.height}:${chrono.layoutVersion}:${chrono.mobile}`;
+    if (anchors.current.key !== key) anchors.current = { key, list: computeAnchors(size.width, size.height) };
+    const W = size.width;
+    const H = size.height;
+    chrono.sceneEls.forEach((el, i) => {
+      const corners = anchors.current.list[i];
+      if (!corners || el.style.visibility === 'hidden') return;
+      const pts: number[][] = [];
+      for (const c of corners) {
+        tmp.copy(c).applyMatrix4(cam.matrixWorldInverse);
+        if (tmp.z > -0.2) {
+          el.style.transform = 'scale(0)';
+          return;
+        }
+        tmp.copy(c).project(cam);
+        pts.push([(tmp.x + 1) * 0.5 * W, (1 - tmp.y) * 0.5 * H]);
+      }
+      const m = solveHomography(pts, W, H);
+      if (!m) return;
+      const [a1, b1, c1, d1, e1, f1, g1, h1] = m;
+      el.style.transform = `matrix3d(${a1},${d1},0,${g1},${b1},${e1},0,${h1},0,0,1,0,${c1},${f1},0,1)`;
+    });
 
     // camera-attached layers (haze, dust, capsules) follow the camera
     if (rig.current) {
