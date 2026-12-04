@@ -11,6 +11,8 @@ export const chrono = {
   raw: 0,
   /** Page scroll in px, drives the fly-through. */
   scroll: 0,
+  /** How far the 3D view is framed to the right (fraction of screen width). */
+  shift: 0,
   /** Narrow screens get a lighter, centred scene. */
   mobile: false,
 };

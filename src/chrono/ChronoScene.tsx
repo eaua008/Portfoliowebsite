@@ -16,26 +16,31 @@ const WHITE = new THREE.Color('#eef2f6');
 const CYAN = new THREE.Color('#d1f7ff');
 const GREY = new THREE.Color('#8b93a1');
 
-type Pose = { x: number; y: number; z: number; s: number; rx: number; ry: number; op: number };
+// The clock stays put; the camera tours around it. One viewpoint per hour:
+// az/el = angle around the clock (radians), dist = zoom, ty = look-at height,
+// shift = how far the clock is framed to the right (fraction of the screen), op = scene brightness.
+type Shot = { az: number; el: number; dist: number; ty: number; shift: number; op: number };
 
-// One pose per hour (section). x/y are fractions of the visible half-width/height at the clock's depth.
-const DESKTOP: Pose[] = [
-  { x: 0.55, y: 0, z: -1, s: 0.85, rx: 0, ry: -0.35, op: 1 }, // I origin
-  { x: 0.66, y: -0.05, z: -2, s: 1.05, rx: 0.12, ry: -0.75, op: 0.8 }, // II about
-  { x: 0.8, y: 0.05, z: -6, s: 1, rx: 0, ry: -0.6, op: 0.4 }, // III skills
-  { x: 0.78, y: 0, z: -9, s: 1.2, rx: 0, ry: -0.55, op: 0.45 }, // IV projects
-  { x: 0.64, y: 0.1, z: -3, s: 1, rx: 1.12, ry: 0, op: 0.75 }, // V experience
-  { x: 0.64, y: -0.1, z: -3, s: 1, rx: 1.25, ry: 0.35, op: 0.75 }, // VI education
-  { x: 0, y: 0.6, z: -7, s: 0.42, rx: 0, ry: 0, op: 0.9 }, // VII contact
+const DESKTOP: Shot[] = [
+  { az: 0.3, el: 0.06, dist: 13.5, ty: 0, shift: 0.24, op: 1 }, // I origin: front, portrait
+  { az: -0.75, el: 0.3, dist: 9.5, ty: 0.4, shift: 0.26, op: 0.85 }, // II about: swing left, lean in from above
+  { az: 0.3, el: -0.12, dist: 7.5, ty: -0.2, shift: 0.36, op: 0.4 }, // III skills: zoom into the index tree
+  { az: 1.0, el: 0.12, dist: 17, ty: 0, shift: 0.22, op: 0.45 }, // IV projects: pull back to the right
+  { az: -1.15, el: 0.95, dist: 12, ty: -1, shift: 0.25, op: 0.8 }, // V experience: rise above, look down the spiral
+  { az: 1.25, el: -0.55, dist: 11, ty: 0.5, shift: 0.25, op: 0.8 }, // VI education: drop below
+  { az: 0, el: 0, dist: 31, ty: -7, shift: 0, op: 0.9 }, // VII contact: far back, clock high above COMMIT;
 ];
-const MOBILE: Pose[] = DESKTOP.map((p, i) => ({
-  ...p,
-  x: 0,
-  y: i === 6 ? 0.62 : 0.38,
-  z: p.z - 3,
-  s: 0.8,
-  op: p.op * 0.45,
-}));
+const MOBILE: Shot[] = DESKTOP.map((p, i) => ({ ...p, dist: p.dist * 1.5, ty: i === 6 ? -7 : p.ty - 3.2, shift: 0, op: p.op * 0.5 }));
+
+function lerpShot(list: Shot[], t: number): Shot {
+  const i = Math.max(0, Math.min(list.length - 1, Math.floor(t)));
+  const j = Math.min(list.length - 1, i + 1);
+  const f = THREE.MathUtils.clamp(t - i, 0, 1);
+  const a = list[i];
+  const b = list[j];
+  const L = THREE.MathUtils.lerp;
+  return { az: L(a.az, b.az, f), el: L(a.el, b.el, f), dist: L(a.dist, b.dist, f), ty: L(a.ty, b.ty, f), shift: L(a.shift, b.shift, f), op: L(a.op, b.op, f) };
+}
 
 // Hour hand positions for each section: I..VI, then it strikes XII at contact.
 const HOUR_HAND = [1, 2, 3, 4, 5, 6, 12];
@@ -43,16 +48,6 @@ const HOUR_HAND = [1, 2, 3, 4, 5, 6, 12];
 function halfSize(depth: number, aspect: number) {
   const h = Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (CAM_Z - depth);
   return { w: h * aspect, h };
-}
-
-function lerpPose(list: Pose[], t: number): Pose {
-  const i = Math.max(0, Math.min(list.length - 1, Math.floor(t)));
-  const j = Math.min(list.length - 1, i + 1);
-  const f = THREE.MathUtils.clamp(t - i, 0, 1);
-  const a = list[i];
-  const b = list[j];
-  const L = THREE.MathUtils.lerp;
-  return { x: L(a.x, b.x, f), y: L(a.y, b.y, f), z: L(a.z, b.z, f), s: L(a.s, b.s, f), rx: L(a.rx, b.rx, f), ry: L(a.ry, b.ry, f), op: L(a.op, b.op, f) };
 }
 
 function sampleHour(t: number) {
@@ -161,7 +156,7 @@ function Stars({ count }: { count: number }) {
       const ph = Math.acos(2 * Math.random() - 1);
       pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
       pos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th) * 0.6;
-      pos[i * 3 + 2] = -Math.abs(r * Math.cos(ph)) - 5;
+      pos[i * 3 + 2] = r * Math.cos(ph);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -584,7 +579,7 @@ function Capsules() {
     const zf = 2;
     const hs = halfSize(zf, aspect);
     const r = 3.4;
-    const cx = hs.w * 0.6;
+    const cx = (0.56 - 2 * chrono.shift) * hs.w;
     const n = projects.length;
     items.forEach((it, i) => {
       const g = groups.current[i];
@@ -856,13 +851,12 @@ function AdaptiveQuality() {
 
 function World() {
   const { size } = useThree();
-  const clockGroup = useRef<THREE.Group>(null);
-  const relicsGroup = useRef<THREE.Group>(null);
-  const timeline = useRef<THREE.Group>(null);
+  const rig = useRef<THREE.Group>(null);
   const fader = useFader();
   const relicFader = useFader();
   const smoothH = useRef(0);
   const pointer = useRef(new THREE.Vector2());
+  const target = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => pointer.current.set(e.clientX / window.innerWidth - 0.5, e.clientY / window.innerHeight - 0.5);
@@ -871,70 +865,63 @@ function World() {
   }, []);
 
   useFrame((s, dt) => {
-    smoothH.current = THREE.MathUtils.damp(smoothH.current, chrono.hour, 3.2, dt);
-    const poses = chrono.mobile ? MOBILE : DESKTOP;
-    const p = lerpPose(poses, smoothH.current);
-    const aspect = size.width / size.height;
-    const hs = halfSize(p.z, aspect);
-    const g = clockGroup.current;
-    if (g) {
-      g.position.set(p.x * hs.w, p.y * hs.h, p.z);
-      g.scale.setScalar(p.s);
-      g.rotation.set(p.rx + pointer.current.y * 0.05, p.ry + pointer.current.x * 0.08 + (chrono.raw - smoothH.current) * 0.45 + Math.sin(s.clock.elapsedTime * 0.1) * 0.06, 0);
-    }
-    if (relicsGroup.current && g) {
-      relicsGroup.current.position.copy(g.position);
-      relicsGroup.current.rotation.copy(g.rotation);
-      relicsGroup.current.scale.copy(g.scale);
-    }
-    if (timeline.current && g) {
-      timeline.current.position.set(g.position.x, 0, g.position.z - 1);
-    }
-    // the light collapses into a point at contact
-    const collapse = smoothstep(5.4, 6, smoothH.current);
-    fader.apply(p.op);
-    relicFader.apply(p.op * (1 - collapse));
-    const cam = s.camera as THREE.PerspectiveCamera;
+    // slower damping than the text, so the camera glides between viewpoints
+    smoothH.current = THREE.MathUtils.damp(smoothH.current, chrono.hour, 2.4, dt);
+    const h = smoothH.current;
+    const shot = lerpShot(chrono.mobile ? MOBILE : DESKTOP, h);
     const t = s.clock.elapsedTime;
-    // a slow floating sway so the view is never frozen, plus a gentle orbit as you read through a section
     const read = chrono.raw - Math.floor(chrono.raw);
-    const swayX = Math.sin(t * 0.21) * 0.15 + (read - 0.5) * 0.4;
-    const swayY = Math.sin(t * 0.17 + 1) * 0.1;
-    cam.position.x = THREE.MathUtils.damp(cam.position.x, pointer.current.x * 0.5 + swayX, 2, dt);
-    cam.position.y = THREE.MathUtils.damp(cam.position.y, -pointer.current.y * 0.3 + swayY, 2, dt);
-    cam.lookAt(swayX * 0.4, swayY * 0.3, -6);
-    // bank into each hour change, like turning through the corridor
-    const turn = smoothH.current - Math.floor(smoothH.current);
-    const dir = Math.floor(smoothH.current) % 2 ? -1 : 1;
-    cam.rotateZ(Math.sin(turn * Math.PI) * 0.025 * dir);
+    const az = shot.az + (read - 0.5) * 0.16 + pointer.current.x * 0.05 + Math.sin(t * 0.13) * 0.02;
+    const el = shot.el - pointer.current.y * 0.035 + Math.sin(t * 0.11) * 0.015;
+    // zoom out a little mid-transition, like a camera pulling back while it travels
+    const travelPull = Math.sin((h - Math.floor(h)) * Math.PI) * 2.2;
+    const dist = shot.dist + travelPull;
+    target.set(0, shot.ty, 0);
+    const cam = s.camera as THREE.PerspectiveCamera;
+    cam.position.set(Math.sin(az) * Math.cos(el) * dist, shot.ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
+    cam.lookAt(target);
+    chrono.shift = shot.shift;
+    // frame the clock to the side so the text keeps its space
+    const shiftPx = shot.shift * size.width;
+    if (Math.abs(shiftPx) > 0.5) cam.setViewOffset(size.width, size.height, -shiftPx, 0, size.width, size.height);
+    else if (cam.view) cam.clearViewOffset();
     const fov = FOV + travel.warp * 2.5;
-    if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov = THREE.MathUtils.damp(cam.fov, fov, 6, dt);
-      cam.updateProjectionMatrix();
+    if (Math.abs(cam.fov - fov) > 0.01) cam.fov = THREE.MathUtils.damp(cam.fov, fov, 6, dt);
+    cam.updateProjectionMatrix();
+
+    // camera-attached layers (haze, dust, capsules) follow the camera
+    if (rig.current) {
+      rig.current.position.copy(cam.position);
+      rig.current.quaternion.copy(cam.quaternion);
     }
+    const collapse = smoothstep(5.4, 6, h);
+    fader.apply(shot.op);
+    relicFader.apply(shot.op * (1 - collapse));
   });
 
   return (
     <>
       <AdaptiveQuality />
-      <Haze />
-      <ShootingStar />
-      <Dust count={chrono.mobile ? 40 : 90} />
       <Travel />
       <Stars count={chrono.mobile ? 900 : 1800} />
-      <group ref={relicsGroup}>
-        <Relics fader={relicFader} />
-      </group>
-      <group ref={clockGroup}>
+      <Relics fader={relicFader} />
+      <group>
         <Clock fader={fader} />
         <Scanner fader={fader} />
         <HalftonePortrait />
         <Ripple fader={fader} />
       </group>
-      <group ref={timeline}>
+      <group position={[0, 0, -1]}>
         <TimelineRings fader={fader} />
       </group>
-      <Capsules />
+      <group ref={rig}>
+        <group position={[0, 0, -CAM_Z]}>
+          <Haze />
+          <ShootingStar />
+          <Dust count={chrono.mobile ? 40 : 90} />
+          <Capsules />
+        </group>
+      </group>
     </>
   );
 }
