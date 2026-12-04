@@ -1419,6 +1419,16 @@ function shotForScene(i: number): Shot {
   return base;
 }
 
+/** How many rings down the project thread the camera is (fractional while moving). */
+function projectStepAt(t: number): number {
+  const n = Math.max(1, chrono.sceneHours.length);
+  const i = Math.max(0, Math.min(n - 1, Math.floor(t)));
+  const j = Math.min(n - 1, i + 1);
+  const st = (k: number) => (chrono.sceneHours[k] === 3 && chrono.sceneProjects[k] != null ? (chrono.sceneProjects[k] as number) + 1 : 0);
+  const f = smoothstep(0, 1, THREE.MathUtils.clamp(t - i, 0, 1));
+  return THREE.MathUtils.lerp(st(i), st(j), f);
+}
+
 function lerpShots(t: number): Shot {
   const n = Math.max(1, chrono.sceneHours.length);
   const i = Math.max(0, Math.min(n - 1, Math.floor(t)));
@@ -1480,6 +1490,7 @@ function World() {
   const anchors = useRef<{ key: string; list: THREE.Vector3[][] }>({ key: '', list: [] });
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const smoothScene = useRef(0);
+  const clockRig = useRef<THREE.Group>(null);
 
   useFrame((s, dt) => {
     // the camera glides between scene stops; text panels are attached to the world, so they glide with it
@@ -1501,6 +1512,14 @@ function World() {
     cam.fov = THREE.MathUtils.damp(cam.fov, fov, 6, dt);
     chrono.shift = shot.shift;
     placeCamera(cam, shot, size.width, size.height, az, el, dist);
+    // down the project thread the clock travels with the camera, so it stays in view and drifts to the right
+    if (clockRig.current) {
+      const step = projectStepAt(sc);
+      const drop = step * (chrono.mobile ? 3.4 : 2.3);
+      const right = step * (chrono.mobile ? 0.4 : 0.8);
+      clockRig.current.position.set(Math.cos(shot.az) * right, -drop, -Math.sin(shot.az) * right);
+      clockRig.current.rotation.z = -step * 0.12;
+    }
     void target;
 
     // place each section's text panel in the world
@@ -1543,13 +1562,13 @@ function World() {
       <Travel />
       <Stars count={chrono.mobile ? 900 : 1800} />
       <Relics fader={relicFader} />
-      <group>
+      <group ref={clockRig}>
         <Clock fader={fader} />
         <Scanner fader={fader} />
         <HalftonePortrait />
         <Ripple fader={fader} />
-        <ProjectSpine anchors={anchors} />
       </group>
+      <ProjectSpine anchors={anchors} />
       <group ref={rig}>
         <group position={[0, 0, -CAM_Z]}>
           <Haze />

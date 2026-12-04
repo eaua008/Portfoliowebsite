@@ -33,6 +33,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
     type Sc = { el: HTMLElement; content: HTMLElement; hour: number; project: number | null; id: string; center: boolean; start: number; L: number; read: number; baseY: number; entered: boolean };
     let scenes: Sc[] = [];
     let stops: number[] = [];
+    let ranges: [number, number][] = [];
     let animating = false;
     let following = -1; // stop index we are holding on to while content resizes
     let ENTER = 0;
@@ -76,6 +77,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       });
       // resting points: where each scene has fully arrived, plus extra stops inside tall content
       stops = [];
+      ranges = [];
       scenes.forEach((sc) => {
         const a = Math.max(0, sc.start + ENTER);
         // a sliver of overflow gets no extra stop: rest where all of it is in view
@@ -83,11 +85,9 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
           stops.push(a + sc.read);
           return;
         }
-        stops.push(a);
-        {
-          const n = Math.ceil(sc.read / (vh * 0.7));
-          for (let i = 1; i <= n; i++) stops.push(a + (sc.read * i) / n);
-        }
+        // tall content (e.g. an opened project) scrolls normally between its top and bottom stop
+        stops.push(a, a + sc.read);
+        ranges.push([a, a + sc.read]);
       });
       if (stops.length && stops[0] < vh * 0.2) stops[0] = 0; // the page opens on the first stop
       chrono.sceneEls = scenes.map((sc) => sc.el);
@@ -202,7 +202,19 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       });
       return best;
     };
+    // normal scrolling inside tall content
+    let freeTarget: number | null = null;
+    const rangeAt = (y: number) => ranges.find(([a, b]) => y >= a - 2 && y <= b + 2);
+    const freeScroll = (base: number, d: number, immediate = false) => {
+      const r = rangeAt(base);
+      if (!r) return false;
+      if ((d > 0 && base >= r[1] - 1) || (d < 0 && base <= r[0] + 1)) return false; // at the edge: page on
+      freeTarget = Math.min(r[1], Math.max(r[0], base + d));
+      lenis.scrollTo(freeTarget, immediate ? { immediate: true, force: true } : { lerp: 0.12, force: true });
+      return true;
+    };
     const glide = (y: number) => {
+      freeTarget = null;
       animating = true;
       lenis.scrollTo(y, {
         duration: STEP_DURATION,
@@ -227,25 +239,43 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       const now = performance.now();
       const gap = now - lastWheel;
       lastWheel = now;
+      if (animating) return;
+      let d = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+      if (ev.deltaMode === 1) d *= 32;
+      else if (ev.deltaMode === 2) d *= window.innerHeight;
+      // inside tall content the wheel scrolls normally
+      const y = window.scrollY;
+      const base = freeTarget != null && Math.abs(freeTarget - y) < window.innerHeight ? freeTarget : y;
+      if (freeScroll(base, d)) return;
       // one gesture = one step: ignore the trailing inertia of a trackpad/mouse flick
-      if (animating || gap < 180) return;
-      const d = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+      if (gap < 180) return;
       if (Math.abs(d) < 2) return;
       step(d > 0 ? 1 : -1);
     };
     let touchY: number | null = null;
+    let touchLast = 0;
+    let touchFree = false;
     const onTouchStart = (ev: TouchEvent) => {
       touchY = ev.touches[0]?.clientY ?? null;
+      touchLast = touchY ?? 0;
+      touchFree = false;
     };
     const onTouchMove = (ev: TouchEvent) => {
       const t = ev.target as HTMLElement | null;
       if (t?.closest('input, textarea, select')) return;
       ev.preventDefault();
+      const cy = ev.touches[0]?.clientY;
+      if (cy == null || animating) return;
+      const d = touchLast - cy;
+      touchLast = cy;
+      // drag through tall content like a normal page
+      if (freeScroll(window.scrollY, d, true)) touchFree = true;
     };
     const onTouchEnd = (ev: TouchEvent) => {
       if (touchY == null) return;
       const dy = touchY - (ev.changedTouches[0]?.clientY ?? touchY);
       touchY = null;
+      if (touchFree) return;
       if (Math.abs(dy) > 30) step(dy > 0 ? 1 : -1);
     };
     const onKey = (ev: KeyboardEvent) => {
@@ -272,7 +302,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       window.clearTimeout(settleT);
       if (animating) return;
       settleT = window.setTimeout(() => {
-        if (animating || !stops.length) return;
+        if (animating || !stops.length || rangeAt(window.scrollY)) return;
         const s = stops[nearest(window.scrollY)];
         if (Math.abs(s - window.scrollY) > 2) glide(s);
       }, 220);
