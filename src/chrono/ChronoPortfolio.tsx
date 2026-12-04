@@ -49,7 +49,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       const OVER = vh * 0.6;
       scenes = Array.from(document.querySelectorAll<HTMLElement>('[data-scene]')).map((el) => {
         const content = el.querySelector<HTMLElement>('[data-content]')!;
-        content.querySelectorAll<HTMLElement>('.reveal').forEach((r, i) => (r.style.transitionDelay = `${Math.min(i, 12) * 55}ms`));
+        content.querySelectorAll<HTMLElement>('.reveal').forEach((r, i) => r.style.setProperty('--i', String(Math.min(i, 12))));
         return {
           el,
           content,
@@ -134,6 +134,9 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
           sc.entered = true;
           sc.content.classList.add('is-in');
         }
+        // drive the line-by-line slide from the scroll position (inherited by every .reveal)
+        sc.content.style.setProperty('--e', ee.toFixed(3));
+        sc.content.style.setProperty('--x', xx.toFixed(3));
         // The panel itself is placed in the 3D world by the scene (it pans with the camera);
         // here we only scroll long content inside it and fade it at the ends.
         const ty = sc.baseY - r;

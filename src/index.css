@@ -235,15 +235,10 @@ html.lenis body {
 }
 
 .chrono .reveal {
-  opacity: 0;
-  transform: translate3d(0, 22px, -40px);
-  transition:
-    opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.chrono .is-in .reveal {
-  opacity: 1;
-  transform: none;
+  /* scroll-linked: lines drift down from above into place as a scene arrives,
+     and keep drifting down as it leaves; no timed pop-in, so nothing jumps */
+  opacity: clamp(0, calc(var(--e, 1) * 1.6 - var(--i, 0) * 0.05), 1);
+  transform: translate3d(0, calc((1 - var(--e, 1)) * (-36px - var(--i, 0) * 6px) + var(--x, 0) * (28px + var(--i, 0) * 4px)), 0);
 }
 
 /* light falloff behind the reading column, so text sits on the void without a panel */

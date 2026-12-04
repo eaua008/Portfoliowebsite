@@ -682,6 +682,175 @@ function Capsules() {
 }
 
 
+// ---------- magic-circle rims for the project rings ----------
+
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A small made-up glyph: a few strokes on a 3x3 grid, like a sigil. */
+function drawGlyph(g: CanvasRenderingContext2D, size: number, rnd: () => number) {
+  const pts = Array.from({ length: 9 }, (_, i) => [((i % 3) - 1) * size * 0.5, (Math.floor(i / 3) - 1) * size * 0.5]);
+  const n = 2 + Math.floor(rnd() * 3);
+  g.beginPath();
+  for (let k = 0; k < n; k++) {
+    const a = pts[Math.floor(rnd() * 9)];
+    const b = pts[Math.floor(rnd() * 9)];
+    g.moveTo(a[0], a[1]);
+    g.lineTo(b[0], b[1]);
+  }
+  g.stroke();
+  if (rnd() < 0.35) {
+    g.beginPath();
+    g.arc(0, 0, size * 0.18, 0, Math.PI * 2);
+    g.stroke();
+  }
+}
+
+/** Outer rim: double border, a band of text and sigils written around the circle, a tick scale, nodes. */
+function magicRimTexture(text: string, seed: number, S: number) {
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const k = (S / 1024) * 1.5;
+  g.translate(S / 2, S / 2);
+  g.strokeStyle = g.fillStyle = 'rgba(255,255,255,0.95)';
+  const R = S * 0.48;
+  const ring = (r: number, w: number, dash?: number[]) => {
+    g.lineWidth = w * k;
+    g.setLineDash(dash ? dash.map((d) => d * k) : []);
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    g.stroke();
+  };
+  ring(R, 3);
+  ring(R - 7 * k, 1.2);
+  // text band, written along the circle
+  const rText = R - 30 * k;
+  g.font = `500 ${Math.round(22 * k)}px "JetBrains Mono", ui-monospace, monospace`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const rnd = seeded(seed);
+  const chunk = `${text}  ◇  `;
+  const charA = (15 * k) / rText;
+  let a = 0;
+  let idx = 0;
+  while (a < Math.PI * 2 - charA) {
+    // every so often, a sigil instead of a letter
+    const glyphHere = idx % chunk.length === chunk.length - 1;
+    g.save();
+    g.rotate(a);
+    g.translate(0, -rText);
+    if (glyphHere) {
+      g.lineWidth = 1.4 * k;
+      drawGlyph(g, 16 * k, rnd);
+    } else {
+      g.fillText(chunk[idx % chunk.length], 0, 0);
+    }
+    g.restore();
+    a += charA;
+    idx++;
+  }
+  ring(R - 52 * k, 1.5);
+  // tick scale
+  g.setLineDash([]);
+  for (let i = 0; i < 180; i++) {
+    const t = (i / 180) * Math.PI * 2;
+    const long = i % 15 === 0;
+    const r0 = R - 52 * k;
+    const r1 = r0 - (long ? 18 : 7) * k;
+    g.lineWidth = (long ? 2 : 1) * k;
+    g.beginPath();
+    g.moveTo(Math.cos(t) * r0, Math.sin(t) * r0);
+    g.lineTo(Math.cos(t) * r1, Math.sin(t) * r1);
+    g.stroke();
+  }
+  // nodes on the outer border
+  for (let i = 0; i < 6; i++) {
+    const t = (i / 6) * Math.PI * 2 + Math.PI / 12;
+    const x = Math.cos(t) * R;
+    const y = Math.sin(t) * R;
+    g.fillStyle = '#000';
+    g.beginPath();
+    g.arc(x, y, 11 * k, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = 2 * k;
+    g.beginPath();
+    g.arc(x, y, 11 * k, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.arc(x, y, 3.5 * k, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Inner rim (counter-rotating): broken arcs, sigils between two thin rings, outward notches. */
+function magicInnerTexture(S: number) {
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const k = (S / 1024) * 1.5;
+  g.translate(S / 2, S / 2);
+  g.strokeStyle = g.fillStyle = 'rgba(255,255,255,0.9)';
+  const R = S * 0.4;
+  g.lineWidth = 1.2 * k;
+  g.beginPath();
+  g.arc(0, 0, R, 0, Math.PI * 2);
+  g.stroke();
+  g.beginPath();
+  g.arc(0, 0, R - 34 * k, 0, Math.PI * 2);
+  g.stroke();
+  // broken arc segments
+  g.lineWidth = 4 * k;
+  for (let i = 0; i < 12; i++) {
+    const a0 = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.arc(0, 0, R + 12 * k, a0 + 0.04, a0 + (i % 3 === 0 ? 0.38 : 0.18));
+    g.stroke();
+  }
+  // sigils
+  const rnd = seeded(77);
+  g.lineWidth = 1.5 * k;
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    g.save();
+    g.rotate(a);
+    g.translate(0, -(R - 17 * k));
+    drawGlyph(g, 15 * k, rnd);
+    g.restore();
+  }
+  // outward triangle notches
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    g.save();
+    g.rotate(a);
+    g.beginPath();
+    g.moveTo(0, -R - 30 * k);
+    g.lineTo(-8 * k, -R - 16 * k);
+    g.lineTo(8 * k, -R - 16 * k);
+    g.closePath();
+    g.lineWidth = 1.5 * k;
+    g.stroke();
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
 // ---------- project spine: a glowing thread through the project panels, a ring around each title ----------
 
 type RingSpot = { scene: number; project: number; px: number; py: number; rPx: number; bx: number };
@@ -703,45 +872,38 @@ function measureRingSpots(): RingSpot[] {
       n = n.offsetParent as HTMLElement | null;
     }
     const textW = (h3.firstElementChild as HTMLElement | null)?.offsetWidth ?? h3.offsetWidth * 0.5;
-    const rPx = Math.max(130, textW * 0.5 + 45);
+    const rPx = Math.max(175, textW * 0.5 + 60);
     out.push({ scene: i, project: pj, px: x + textW * 0.5, py: y + h3.offsetHeight * 0.5, rPx, bx: x + Math.min(textW * 0.5, 110) });
   });
   return out;
 }
 
 const SPINE_PTS = 240;
+const GLOW_TEX = hazeTexture('rgba(209,247,255,0.5)');
 const PACKETS = 7;
 
 function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: THREE.Vector3[][] } } }) {
   const { size } = useThree();
   const groups = useRef<(THREE.Group | null)[]>([]);
   const spinners = useRef<(THREE.Group | null)[]>([]);
+  const rims = useRef<(THREE.Mesh | null)[]>([]);
   const state = useRef({ key: '', spots: [] as RingSpot[] });
   const smoothH = useRef(0);
   const smoothP = useRef(0);
 
+  const innerTex = useMemo(() => magicInnerTexture(chrono.mobile ? 512 : 1024), []);
   const items = useMemo(
     () =>
-      projects.map((p) => {
-        const tex = ringTextTexture(`${String(p.badge).toUpperCase()}  ·  ${p.status.toUpperCase()}  ·  commit ${commitHash(p.name)}  ·  ${p.tech.slice(0, 3).join(' / ')}`);
-        return {
-          ring: new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
-          ring2: new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
-          band: new THREE.MeshBasicMaterial({ map: tex, color: CYAN, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
-          tex,
-        };
+      projects.map((p, i) => {
+        const tex = magicRimTexture(`${p.name.toUpperCase()} · ${p.status.toUpperCase()} · COMMIT ${commitHash(p.name)} · ${p.badge.toUpperCase()}`, 101 + i * 31, chrono.mobile ? 768 : 1024);
+        const mat = (map: THREE.Texture) =>
+          new THREE.MeshBasicMaterial({ map, color: CYAN, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+        return { rim: mat(tex), inner: mat(innerTex), glow: new THREE.MeshBasicMaterial({ map: GLOW_TEX, color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), tex };
       }),
-    [],
+    [innerTex],
   );
-  const geo = useMemo(
-    () => ({
-      ring: circleLine(1, 160),
-      inner: circleLine(0.94, 160),
-      outer: circleLine(1.07, 160),
-      band: new THREE.CylinderGeometry(1.03, 1.03, 0.05, 128, 1, true),
-    }),
-    [],
-  );
+  // a plane 2.1 units across: the rim's outer border lands just outside radius 1
+  const geo = useMemo(() => ({ rim: new THREE.PlaneGeometry(2.1, 2.1), inner: new THREE.PlaneGeometry(2.1, 2.1) }), []);
   const beam = useMemo(() => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPINE_PTS * 3), 3));
@@ -762,7 +924,7 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
   const packetMat = useMemo(() => new THREE.PointsMaterial({ color: WHITE, size: 0.09, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), []);
   const packetPts = useMemo(() => new THREE.Points(packets, packetMat), [packets, packetMat]);
 
-  useEffect(() => () => items.forEach((it) => it.tex.dispose()), [items]);
+  useEffect(() => () => { items.forEach((it) => it.tex.dispose()); innerTex.dispose(); }, [items, innerTex]);
 
   const tmp = useMemo(() => ({ ux: new THREE.Vector3(), uy: new THREE.Vector3(), n: new THREE.Vector3(), up: new THREE.Vector3(), N: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), Z: new THREE.Vector3(0, 0, 1) }), []);
   const bases = useRef<{ c: THREE.Vector3; bc: THREE.Vector3; N: THREE.Vector3; up: THREE.Vector3; r: number; uy: THREE.Vector3 }[]>([]);
@@ -784,7 +946,7 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
         if (n.dot(c.clone().sub(new THREE.Vector3(0, c.y, 0))) < 0) n.negate();
         const up = uy.clone().normalize().negate();
         // lay the ring almost flat around the title, tipped toward the viewer so it reads as an ellipse
-        const N = up.clone().multiplyScalar(Math.cos(0.32)).addScaledVector(n, Math.sin(0.32)).normalize();
+        const N = up.clone().multiplyScalar(Math.cos(0.55)).addScaledVector(n, Math.sin(0.55)).normalize();
         // the thread runs through a fixed column near the start of each title
         const bc = TL.clone().addScaledVector(ux, sp.bx).addScaledVector(uy, sp.py);
         return { c, bc, N, up, r: sp.rPx * ux.length(), uy };
@@ -839,11 +1001,14 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
       g.scale.setScalar(b.r * (0.92 + 0.08 * near) * pulse);
       g.visible = w > 0.01;
       const sp1 = spinners.current[sp.project];
-      if (sp1) sp1.rotation.z = t * 0.12 * (k % 2 ? -1 : 1);
-      const k2 = w * (0.45 + 0.55 * near);
-      it.ring.opacity = k2;
-      it.ring2.opacity = k2 * 0.5;
-      it.band.opacity = k2;
+      const rim = rims.current[sp.project];
+      const dir = k % 2 ? -1 : 1;
+      if (rim) rim.rotation.z = t * 0.06 * dir;
+      if (sp1) sp1.rotation.z = -t * 0.11 * dir;
+      const k2 = w * (0.35 + 0.65 * near);
+      it.rim.opacity = Math.min(1, k2 * 1.15);
+      it.inner.opacity = k2 * 0.7;
+      it.glow.opacity = k2 * 0.12;
     });
     beamLine.visible = beamDash.visible = packetPts.visible = w > 0.01;
   });
@@ -855,11 +1020,10 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
       <primitive object={packetPts} />
       {items.map((it, i) => (
         <group key={projects[i].id} ref={(g) => { groups.current[i] = g; }} visible={false}>
-          <lineLoop geometry={geo.ring} material={it.ring} />
+          <mesh geometry={geo.rim} material={it.glow} scale={1.25} />
+          <mesh ref={(m) => { rims.current[i] = m; }} geometry={geo.rim} material={it.rim} />
           <group ref={(g) => { spinners.current[i] = g; }}>
-            <lineLoop geometry={geo.inner} material={it.ring2} />
-            <lineLoop geometry={geo.outer} material={it.ring2} />
-            <mesh geometry={geo.band} material={it.band} rotation={[Math.PI / 2, 0, 0]} />
+            <mesh geometry={geo.inner} material={it.inner} />
           </group>
         </group>
       ))}
