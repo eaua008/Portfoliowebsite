@@ -661,6 +661,10 @@ function ProjectsHour({ active }: { active: number }) {
 function ProjectCapsule({ index }: { index: number }) {
   const p = projects[index];
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    // tell the 3D scene to fade this project's floating image while its photos are shown
+    chrono.openProjects[index] = open;
+  }, [open, index]);
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     // only the small-screen layout shows the image in the page; desktop shows it on the 3D capsule
@@ -711,7 +715,9 @@ function ProjectCapsule({ index }: { index: number }) {
           aria-hidden={!open}
         >
           <div className="overflow-hidden">
-            <ProjectGallery index={index} />
+            <div className="lg:hidden">
+              <ProjectGallery index={index} />
+            </div>
             <div className="mt-6 border-l border-white/15 pl-4">
               <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">The problem</span>
               <p className="mt-1 text-sm font-light leading-relaxed text-slate-400">{p.problem}</p>
@@ -730,6 +736,16 @@ function ProjectCapsule({ index }: { index: number }) {
               <Fact k="built_for" v={p.scope} />
             </dl>
           </div>
+        </div>
+      </div>
+      {/* desktop: the photos open on the right, taking the place of the floating project image */}
+      <div
+        className="pointer-events-none absolute right-[4vw] top-[30vh] hidden w-[min(40vw,600px)] transition-[opacity,transform] duration-700 ease-out lg:block"
+        style={{ opacity: open ? 1 : 0, transform: open ? 'none' : 'translate3d(0, -18px, 0)' }}
+        aria-hidden={!open}
+      >
+        <div className={open ? 'pointer-events-auto' : ''}>
+          <ProjectGallery index={index} />
         </div>
       </div>
     </Scene>

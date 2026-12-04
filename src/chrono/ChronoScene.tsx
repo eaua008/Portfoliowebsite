@@ -652,6 +652,7 @@ function Capsules() {
   const groups = useRef<(THREE.Group | null)[]>([]);
   const smoothP = useRef(0);
   const smoothH = useRef(0);
+  const open = useRef<number[]>([]);
 
   const items = useMemo(() => {
     const loader = new THREE.TextureLoader();
@@ -697,11 +698,14 @@ function Capsules() {
       g.position.set(cx + Math.sin(a) * r, rise + Math.sin(a * 2) * 0.12, zf - r + Math.cos(a) * r);
       g.rotation.set(0, a * 0.9, 0);
       const front = Math.pow((Math.cos(a) + 1) / 2, 4);
-      const k = w * (0.12 + 0.88 * front);
+      // step aside while this project's photos are open on the right
+      open.current[i] = THREE.MathUtils.damp(open.current[i] ?? 0, chrono.openProjects[i] ? 1 : 0, 6, dt);
+      const k = w * (0.12 + 0.88 * front) * (1 - open.current[i]);
       it.image.opacity = k;
-      it.glass.opacity = w * 0.05;
-      it.edge.opacity = w * (0.15 + 0.45 * front);
-      it.base.opacity = w * 0.5 * front;
+      const keep = 1 - open.current[i];
+      it.glass.opacity = w * 0.05 * keep;
+      it.edge.opacity = w * (0.15 + 0.45 * front) * keep;
+      it.base.opacity = w * 0.5 * front * keep;
       const sc = (0.82 + 0.18 * front) * 0.86;
       g.scale.setScalar(sc);
     });
