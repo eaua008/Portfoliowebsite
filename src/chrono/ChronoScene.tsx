@@ -1492,6 +1492,7 @@ function World() {
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const smoothScene = useRef(0);
   const clockRig = useRef<THREE.Group>(null);
+  const clockDrift = useRef(0);
 
   useFrame((s, dt) => {
     // the camera glides between scene stops; text panels are attached to the world, so they glide with it
@@ -1515,11 +1516,14 @@ function World() {
     placeCamera(cam, shot, size.width, size.height, az, el, dist);
     // down the project thread the clock travels with the camera, so it stays in view and drifts to the right
     if (clockRig.current) {
+      // vertically the clock is locked to the camera (it never jumps up or down);
+      // the drift to the right eases on its own slow curve so it glides instead of snapping
       const step = projectStepAt(sc);
       const drop = step * (chrono.mobile ? 3.4 : 2.3);
-      const right = step * (chrono.mobile ? 0.4 : 0.8);
+      clockDrift.current = THREE.MathUtils.damp(clockDrift.current, step, 1.4, dt);
+      const right = clockDrift.current * (chrono.mobile ? 0.4 : 0.8);
       clockRig.current.position.set(Math.cos(shot.az) * right, -drop, -Math.sin(shot.az) * right);
-      clockRig.current.rotation.z = -step * 0.12;
+      clockRig.current.rotation.z = -clockDrift.current * 0.12;
     }
     void target;
 
