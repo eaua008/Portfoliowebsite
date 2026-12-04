@@ -33,6 +33,8 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
     type Sc = { el: HTMLElement; content: HTMLElement; hour: number; project: number | null; id: string; center: boolean; start: number; L: number; read: number; baseY: number; entered: boolean };
     let scenes: Sc[] = [];
     let stops: number[] = [];
+    let animating = false;
+    let following = -1; // stop index we are holding on to while content resizes
     let ENTER = 0;
     let HOLD = 0;
     let EXIT = 0;
@@ -76,9 +78,9 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       stops = [];
       scenes.forEach((sc) => {
         const a = Math.max(0, sc.start + ENTER);
-        // a sliver of overflow gets no extra stop: rest halfway through it instead
+        // a sliver of overflow gets no extra stop: rest where all of it is in view
         if (sc.read < vh * 0.35) {
-          stops.push(a + sc.read / 2);
+          stops.push(a + sc.read);
           return;
         }
         stops.push(a);
@@ -161,14 +163,33 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       }
     };
 
+    // when content grows or shrinks (e.g. "See more"), keep the reader on the same resting point
     const refresh = () => {
+      const y = window.scrollY;
+      let at = -1;
+      stops.forEach((st, i) => {
+        if (at < 0 || Math.abs(st - y) < Math.abs(stops[at] - y)) at = i;
+      });
+      if (following >= 0) at = following;
       measure();
       update();
+      if (at >= 0 && !animating) {
+        const target = stops[Math.min(at, stops.length - 1)];
+        if (Math.abs(target - y) > 2) {
+          following = Math.min(at, stops.length - 1);
+          lenis.scrollTo(target, {
+            duration: 0.6,
+            force: true,
+            onComplete: () => {
+              following = -1;
+            },
+          });
+        }
+      }
     };
     // ---- paging input ----
     const STEP_DURATION = 1.5;
     const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-    let animating = false;
     let lastWheel = 0;
     const nearest = (y: number) => {
       let best = 0;
@@ -189,7 +210,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       });
     };
     const step = (dir: 1 | -1) => {
-      if (animating || !stops.length) return;
+      if (animating || following >= 0 || !stops.length) return;
       const y = window.scrollY;
       let target: number | undefined;
       if (dir > 0) target = stops.find((s) => s > y + 4);
@@ -635,6 +656,7 @@ function ProjectsHour({ active }: { active: number }) {
 
 function ProjectCapsule({ index }: { index: number }) {
   const p = projects[index];
+  const [open, setOpen] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     // only the small-screen layout shows the image in the page; desktop shows it on the 3D capsule
@@ -656,22 +678,6 @@ function ProjectCapsule({ index }: { index: number }) {
         <h3 className="reveal mt-5 font-sans font-black uppercase tracking-tight text-white text-4xl md:text-5xl leading-[0.95]">{p.name}</h3>
         <p className="reveal mt-3 font-mono text-[12px] tracking-[0.05em] text-slate-400">{p.type}</p>
         <p className="reveal mt-6 text-[15px] md:text-base font-light leading-relaxed text-slate-200">{p.desc}</p>
-        <div className="reveal mt-6 border-l border-white/15 pl-4">
-          <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">The problem</span>
-          <p className="mt-1 text-sm font-light leading-relaxed text-slate-400">{p.problem}</p>
-        </div>
-        <ul className="reveal mt-6 space-y-2.5">
-          {p.features.map((f) => (
-            <li key={f} className="flex gap-3 text-sm font-light leading-relaxed text-slate-300">
-              <span className="mt-2 h-px w-3 shrink-0 bg-celestial-cyan" />
-              {f}
-            </li>
-          ))}
-        </ul>
-        <dl className="reveal mt-8 grid grid-cols-2 gap-6 font-mono text-[11px]">
-          <Fact k="role" v={p.role} />
-          <Fact k="built_for" v={p.scope} />
-        </dl>
         <p className="reveal mt-6 font-mono text-[11px] leading-loose text-slate-500">
           <span className="text-slate-600 uppercase tracking-[0.2em] mr-2">stack</span>
           {p.tech.map((t, i) => (
@@ -681,6 +687,45 @@ function ProjectCapsule({ index }: { index: number }) {
             </span>
           ))}
         </p>
+        {/* "See more" opens the details right here in the page, never as a pop-up */}
+        <div className="reveal mt-7">
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls={`more-${p.id}`}
+            className="group inline-flex items-center gap-3 border border-white/20 px-4 py-2 font-mono text-[11px] uppercase tracking-[0.25em] text-slate-200 transition-colors hover:border-celestial-cyan hover:text-white"
+          >
+            <span className="text-celestial-cyan">{open ? '−' : '+'}</span>
+            {open ? 'See less' : 'See more'}
+          </button>
+        </div>
+        <div
+          id={`more-${p.id}`}
+          className="grid transition-[grid-template-rows,opacity] duration-500 ease-out"
+          style={{ gridTemplateRows: open ? '1fr' : '0fr', opacity: open ? 1 : 0 }}
+          aria-hidden={!open}
+        >
+          <div className="overflow-hidden">
+            <div className="mt-6 border-l border-white/15 pl-4">
+              <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">The problem</span>
+              <p className="mt-1 text-sm font-light leading-relaxed text-slate-400">{p.problem}</p>
+            </div>
+            <span className="mt-6 block font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">What it does</span>
+            <ul className="mt-3 space-y-2.5">
+              {p.features.map((f) => (
+                <li key={f} className="flex gap-3 text-sm font-light leading-relaxed text-slate-300">
+                  <span className="mt-2 h-px w-3 shrink-0 bg-celestial-cyan" />
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-8 grid grid-cols-2 gap-6 font-mono text-[11px]">
+              <Fact k="role" v={p.role} />
+              <Fact k="built_for" v={p.scope} />
+            </dl>
+          </div>
+        </div>
       </div>
     </Scene>
   );
