@@ -87,6 +87,100 @@ export default function Projects() {
         mockupTitle: "Nexus Console",
         mockupScreen: "NEXUS_INIT // CACHE_LOADED // STREAM_STABLE"
       }
+    },
+    {
+      num: "03",
+      id: 'akeso',
+      name: 'Akeso',
+      type: 'Academic Medical Reference Platform',
+      icon: <HeartPulse className="text-white" size={16} />,
+      desc: '"A desktop study and reference platform for medical students: diseases, symptoms, medicines and body systems in one place, with study tools and a moderated space to discuss clinical cases.',
+      problem: 'Medical students jump between scattered references, flashcard apps and group chats, and case discussions risk exposing real patient information. Akeso brings these together and blocks patient identifiers before they can be posted.',
+      role: 'Solo Developer & System Architect',
+      tech: ['Python', 'PySide6', 'Supabase', 'PostgreSQL', 'Row-Level Security', 'PyInstaller'],
+      features: [
+        'Symptom correlation engine, drug interaction checker and an interactive body explorer over a curated disease, symptom and medicine reference.',
+        'Study hub with SM-2 spaced-repetition flashcards, synced notebooks and study groups.',
+        'Clinical case exchange with a patient-information guard enforced in the database, so a modified client cannot bypass it.'
+      ],
+      github: 'https://github.com/eaua008/AKESO_Medical_Reference_System',
+      demo: null,
+      badgeText: "Desktop Platform",
+      status: "Active Development",
+      scope: "Medical students",
+      visualSchema: {
+        title: "AKESO_SUPABASE_RLS",
+        lines: [
+          "Table: public.exchange_posts [RLS: enabled]",
+          "Check: ex_phi_check(title, body) == PASS",
+          "Queue: srs/sm2.py daily review ready",
+          "app/",
+          "├── controllers/",
+          "│   ├── symptom_checker_controller.py",
+          "│   ├── interaction_checker_controller.py",
+          "│   ├── body_explorer_controller.py",
+          "│   ├── study_hub_controller.py",
+          "│   └── exchange_controller.py",
+          "├── services/",
+          "│   ├── phi_guard.py",
+          "│   ├── drug_safety_service.py",
+          "│   ├── srs/",
+          "│   └── notebook_sync.py",
+          "├── repositories/",
+          "├── models/",
+          "└── ui/",
+          "database/",
+          "├── migrations/",
+          "└── seeds/",
+          "supabase/functions/",
+          "main.py"
+        ],
+        mockupTitle: "Akeso Client",
+        mockupScreen: "SUPABASE reference_library SYNCED // RLS: ON"
+      }
+    },
+    {
+      num: "04",
+      id: 'fortress',
+      name: 'Fortress',
+      type: 'Plan-to-Production Software Build Method',
+      icon: <Shield className="text-white" size={16} />,
+      desc: '"A personal toolkit that takes a system from rough idea to secured release in gated phases: plan it, design the architecture and screens, build it, map it, and attack it before shipping.',
+      problem: 'Projects drift between the plan, the design and the code, and security gets checked last, if at all. Fortress puts a pass/fail gate on every phase and a security audit in front of every release.',
+      role: 'Creator',
+      tech: ['Claude Code Skills', 'Python', 'Markdown', 'Security Auditing', 'System Architecture'],
+      features: [
+        'Warroom spars over a rough idea and turns it into modules, a roadmap and phases, logging every argument.',
+        'Architecture, designer and engineer stages plan the request flow through seven security walls, spec every screen, then build phase by phase with a gate after each.',
+        'Atlas keeps a living map of every screen, endpoint and table; Siege runs a sandboxed attack-prove-patch audit before each release.'
+      ],
+      github: null,
+      demo: null,
+      badgeText: "Developer Toolkit",
+      status: "In Use",
+      scope: "Personal build method",
+      visualSchema: {
+        title: "FORTRESS_PHASE_GATES",
+        lines: [
+          "Phase: warroom -> archi -> design -> build",
+          "Gate: fortress.py gate == PASS",
+          "Release: release-check after siege audit",
+          "fortress/",
+          "├── warroom      plan & spar",
+          "├── architecture request flow + 7 walls",
+          "├── designer     screens & BUILD-SPEC",
+          "├── engineer     phased build",
+          "├── atlas        living project map",
+          "├── siege        security audit",
+          "└── chronicle    code study guides",
+          "eaua-fortress/",
+          "├── warroom/",
+          "├── archi/",
+          "└── atlas/"
+        ],
+        mockupTitle: "Fortress Console",
+        mockupScreen: "GATE PHASE_02 // RELEASE_CHECK READY"
+      }
     }
   ];
 
