@@ -31,7 +31,8 @@ jobs:
         run: npm ci
 
       - name: Build
-        run: npm run build
+        # relative asset paths so the site loads under /Portfoliowebsite/
+        run: npm run build -- --base=./
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
