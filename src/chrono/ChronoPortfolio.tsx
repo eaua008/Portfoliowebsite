@@ -1,0 +1,566 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import Lenis from 'lenis';
+import { ArrowDown, ArrowUpRight, Mail, Send } from 'lucide-react';
+import { chrono, smoothstep } from './state';
+import { about, commitHash, contact, credentials, education, experiences, hero, hours, projects, skillCategories } from './content';
+import { projectCoverUrl } from './covers';
+
+const ChronoScene = lazy(() => import('./ChronoScene'));
+
+type Props = { onSwitch2D: () => void };
+
+export default function ChronoPortfolio({ onSwitch2D }: Props) {
+  const [active, setActive] = useState(0);
+  const [activeProject, setActiveProject] = useState(0);
+  const lenisRef = useRef<Lenis | null>(null);
+  const activeRef = useRef(0);
+  const projectRef = useRef(0);
+
+  // Smooth scrolling + scroll -> clock time
+  useEffect(() => {
+    const html = document.documentElement;
+    const prevBehavior = html.style.scrollBehavior;
+    html.style.scrollBehavior = 'auto';
+    const lenis = new Lenis({ autoRaf: true, lerp: 0.09, wheelMultiplier: 0.9 });
+    lenisRef.current = lenis;
+
+    const update = () => {
+      const vh = window.innerHeight;
+      const center = vh * 0.55;
+      chrono.mobile = window.innerWidth < 1024;
+      chrono.velocity = lenis.velocity;
+      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-hour]'));
+      for (let i = 0; i < sections.length; i++) {
+        const r = sections[i].getBoundingClientRect();
+        if (center >= r.top && (center < r.bottom || i === sections.length - 1)) {
+          // the clock holds still while you read and turns to the next hour as the section ends
+          const ease = i === sections.length - 1 ? 0 : smoothstep(0, 1, 1 - (r.bottom - center) / (vh * 0.45));
+          chrono.hour = i + ease;
+          if (activeRef.current !== i) {
+            activeRef.current = i;
+            setActive(i);
+          }
+          break;
+        }
+        if (i === 0 && center < r.top) chrono.hour = 0;
+      }
+      const items = Array.from(document.querySelectorAll<HTMLElement>('[data-project]'));
+      let pf = 0;
+      for (let i = 0; i < items.length; i++) {
+        const r = items[i].getBoundingClientRect();
+        if (center >= r.top) {
+          const ease = i === items.length - 1 ? 0 : smoothstep(0, 1, 1 - (r.bottom - center) / (vh * 0.5));
+          pf = i + Math.max(0, ease);
+        }
+      }
+      chrono.project = pf;
+      const pi = Math.round(pf);
+      if (projectRef.current !== pi) {
+        projectRef.current = pi;
+        setActiveProject(pi);
+      }
+    };
+    lenis.on('scroll', update);
+    window.addEventListener('resize', update);
+    update();
+
+    // fade text in as each hour arrives
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && e.target.classList.add('is-in')),
+      { rootMargin: '0px 0px -12% 0px' },
+    );
+    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+    return () => {
+      lenis.destroy();
+      io.disconnect();
+      window.removeEventListener('resize', update);
+      html.style.scrollBehavior = prevBehavior;
+    };
+  }, []);
+
+  const goTo = useCallback((id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (lenisRef.current) lenisRef.current.scrollTo(el, { offset: id === 'hero' ? 0 : -40, duration: 1.6 });
+    else el.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
+  const next = hours[Math.min(active + 1, hours.length - 1)];
+
+  return (
+    <div className="chrono relative min-h-screen bg-anime-black text-slate-100">
+      <Suspense fallback={null}>
+        <ChronoScene />
+      </Suspense>
+      {/* Soft shading so text stays readable over the scene. No panels, just light falloff. */}
+      <div className="chrono-shade pointer-events-none fixed inset-0 z-[1]" />
+      <div className="chrono-grain pointer-events-none fixed inset-0 z-[2]" />
+
+      <Hud active={active} goTo={goTo} onSwitch2D={onSwitch2D} />
+
+      <main className="relative z-10">
+        <HeroHour goTo={goTo} />
+        <AboutHour />
+        <SkillsHour />
+        <ProjectsHour active={activeProject} />
+        <ExperienceHour />
+        <EducationHour />
+        <ContactHour />
+      </main>
+
+      {active < hours.length - 1 && (
+        <button
+          onClick={() => goTo(next.id)}
+          className="fixed bottom-6 left-5 md:left-1/2 z-30 md:-translate-x-1/2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-400 hover:text-white transition-colors"
+        >
+          <span className="hidden sm:inline">Next hour</span>
+          <span className="text-celestial-cyan">{next.numeral}</span>
+          <span>{next.label}</span>
+          <ArrowDown size={12} className="animate-bounce" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------- HUD ----------------
+
+function useClockText() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`;
+}
+
+function Hud({ active, goTo, onSwitch2D }: { active: number; goTo: (id: string) => void; onSwitch2D: () => void }) {
+  const stamp = useClockText();
+  return (
+    <>
+      <header className="fixed top-0 inset-x-0 z-30 flex items-center justify-between gap-4 px-5 md:px-10 h-16 bg-gradient-to-b from-anime-black via-anime-black/85 to-transparent">
+        <button onClick={() => goTo('hero')} className="font-mono text-[11px] tracking-[0.35em] text-white whitespace-nowrap">
+          CHRONO<span className="text-celestial-cyan">_</span>DB
+        </button>
+        <nav className="flex items-center gap-1 md:gap-2" aria-label="Sections">
+          {hours.map((h, i) => (
+            <button
+              key={h.id}
+              onClick={() => goTo(h.id)}
+              aria-current={active === i ? 'true' : undefined}
+              className={`group relative px-1.5 md:px-2 py-1 font-mono text-[10px] md:text-[11px] tracking-[0.15em] transition-colors ${
+                active === i ? 'text-white' : 'text-slate-500 hover:text-slate-200'
+              }`}
+            >
+              <span className={active === i ? 'text-celestial-cyan' : ''}>{h.numeral}</span>
+              <span className={`ml-1.5 hidden xl:inline uppercase ${active === i ? '' : 'opacity-70'}`}>{h.label}</span>
+              <span className={`absolute left-1/2 -bottom-0.5 h-px -translate-x-1/2 bg-celestial-cyan transition-all ${active === i ? 'w-4' : 'w-0'}`} />
+            </button>
+          ))}
+        </nav>
+        <div className="hidden md:flex items-center gap-4 font-mono text-[10px] tracking-[0.15em] text-slate-500 whitespace-nowrap">
+          <span>{stamp}</span>
+          <span className="text-slate-300">
+            SNAPSHOT {String(active + 1).padStart(2, '0')}/{String(hours.length).padStart(2, '0')}
+          </span>
+        </div>
+      </header>
+
+      <div className="fixed bottom-5 right-5 z-30 flex items-center gap-3">
+        <button
+          onClick={onSwitch2D}
+          className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500 hover:text-white transition-colors"
+          title="Switch to the simple 2D page"
+        >
+          2D view
+        </button>
+        <MiniDial active={active} />
+      </div>
+
+      <div className="fixed bottom-6 left-5 md:left-10 z-30 hidden md:block font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">
+        Hour <span className="text-white">{hours[active].numeral}</span> · {hours[active].label}
+      </div>
+    </>
+  );
+}
+
+function MiniDial({ active }: { active: number }) {
+  const hourTo = [1, 2, 3, 4, 5, 6, 12][active];
+  const angle = (hourTo / 12) * 360;
+  return (
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-label={`Hour ${active + 1} of 7`} className="text-white">
+      <circle cx="22" cy="22" r="20" fill="none" stroke="currentColor" strokeOpacity="0.2" />
+      {Array.from({ length: 7 }, (_, i) => {
+        const a = (([1, 2, 3, 4, 5, 6, 12][i] / 12) * Math.PI * 2);
+        return <circle key={i} cx={22 + Math.sin(a) * 16} cy={22 - Math.cos(a) * 16} r={i <= active ? 1.6 : 1} fill={i === active ? '#d1f7ff' : 'currentColor'} fillOpacity={i <= active ? 0.9 : 0.3} />;
+      })}
+      <line x1="22" y1="22" x2="22" y2="9" stroke="#d1f7ff" strokeWidth="1.2" style={{ transform: `rotate(${angle}deg)`, transformOrigin: '22px 22px', transition: 'transform 0.8s cubic-bezier(.2,.7,.2,1)' }} />
+      <circle cx="22" cy="22" r="1.8" fill="currentColor" />
+    </svg>
+  );
+}
+
+// ---------------- shared bits ----------------
+
+function HourLabel({ index, extra }: { index: number; extra?: string }) {
+  const h = hours[index];
+  return (
+    <div className="reveal flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] md:text-[11px] uppercase tracking-[0.3em] text-slate-500 mb-6">
+      <span className="text-celestial-cyan">Hour {h.numeral}</span>
+      <span className="h-px w-8 bg-white/20" />
+      <span>{h.label}</span>
+      <span className="text-slate-600 normal-case tracking-[0.1em]">commit {commitHash(h.id)}</span>
+      {extra && <span className="text-slate-600">{extra}</span>}
+    </div>
+  );
+}
+
+function Hour({ id, index, children, className = '' }: { id: string; index: number; children: ReactNode; className?: string }) {
+  return (
+    <section id={id} data-hour={index} className={`relative min-h-screen px-6 md:px-12 lg:px-20 ${className}`}>
+      {children}
+    </section>
+  );
+}
+
+const col = 'w-full lg:max-w-[min(46vw,640px)]';
+
+// ---------------- I · Origin ----------------
+
+function HeroHour({ goTo }: { goTo: (id: string) => void }) {
+  return (
+    <Hour id="hero" index={0} className="flex items-center pt-24 pb-24">
+      <div className={col}>
+        <HourLabel index={0} />
+        <p className="reveal font-mono text-[11px] uppercase tracking-[0.3em] text-slate-400 mb-5">
+          {hero.tag} <span className="text-slate-600 mx-2">/</span> {hero.focus}
+        </p>
+        <h1 className="reveal font-sans font-black uppercase tracking-tighter leading-[0.9] text-white text-[clamp(3rem,8vw,7rem)]">
+          {hero.name.split(' ').map((w) => (
+            <span key={w} className="block">
+              {w}
+            </span>
+          ))}
+        </h1>
+        <p className="reveal mt-6 font-mono text-xs uppercase tracking-[0.25em] text-celestial-cyan">
+          {hero.role} <span className="text-slate-600 mx-2">//</span> <span className="text-slate-400">{hero.sub}</span>
+        </p>
+        <p className="reveal mt-8 text-lg md:text-xl font-light leading-relaxed text-white border-l border-celestial-cyan/60 pl-5">{hero.pitch}</p>
+        <p className="reveal mt-4 text-sm md:text-base font-light leading-relaxed text-slate-400 pl-5">{hero.detail}</p>
+        <div className="reveal mt-10 flex flex-wrap gap-3">
+          <button onClick={() => goTo('projects')} className="px-6 py-3 bg-white text-anime-black font-mono text-[11px] uppercase tracking-[0.2em] hover:bg-celestial-cyan transition-colors">
+            View projects
+          </button>
+          <button onClick={() => goTo('about')} className="px-6 py-3 border border-white/20 text-slate-200 font-mono text-[11px] uppercase tracking-[0.2em] hover:border-white/60 transition-colors">
+            Start at hour II
+          </button>
+        </div>
+        <p className="reveal mt-12 max-w-md font-mono text-[11px] leading-relaxed text-slate-500">
+          Scroll to turn the clock. Each hour opens one part of the record: about me, skills, projects, experience, education, and finally a way to reach me.
+        </p>
+      </div>
+    </Hour>
+  );
+}
+
+// ---------------- II · About ----------------
+
+function AboutHour() {
+  return (
+    <Hour id="about" index={1} className="py-32 flex items-center">
+      <div className={col}>
+        <HourLabel index={1} extra={about.location} />
+        <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">About me</h2>
+        <div className="mt-8 space-y-5">
+          {about.paragraphs.map((p, i) => (
+            <p key={i} className="reveal text-[15px] md:text-base font-light leading-relaxed text-slate-300">
+              {p}
+            </p>
+          ))}
+        </div>
+        <div className="mt-12 grid sm:grid-cols-2 gap-8">
+          {about.highlights.map((h) => (
+            <div key={h.title} className="reveal border-l border-white/15 pl-4">
+              <h3 className="font-mono text-[11px] uppercase tracking-[0.2em] text-white mb-2">{h.title}</h3>
+              <p className="text-sm font-light leading-relaxed text-slate-400">{h.desc}</p>
+            </div>
+          ))}
+        </div>
+        <dl className="reveal mt-12 grid grid-cols-1 sm:grid-cols-3 gap-6 font-mono text-[11px]">
+          <Fact k="based_in" v={about.location} />
+          <Fact k="studying" v="BS Computer Science, MMCM" />
+          <Fact k="direction" v={about.direction} />
+        </dl>
+      </div>
+    </Hour>
+  );
+}
+
+function Fact({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="border-t border-white/10 pt-3">
+      <dt className="text-slate-500 tracking-[0.15em] uppercase text-[10px]">{k}</dt>
+      <dd className="mt-1 text-slate-200 leading-relaxed">{v}</dd>
+    </div>
+  );
+}
+
+// ---------------- III · Skills ----------------
+
+function SkillsHour() {
+  return (
+    <Hour id="skills" index={2} className="py-32 flex items-center">
+      <div className="w-full lg:max-w-[min(60vw,860px)]">
+        <HourLabel index={2} extra="index: b-tree" />
+        <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Skills index</h2>
+        <p className="reveal mt-4 max-w-xl text-sm md:text-base font-light leading-relaxed text-slate-400">
+          The languages, databases, frameworks and tools I work with, and what I have used each one for.
+        </p>
+        <div className="mt-12 grid md:grid-cols-2 gap-x-12 gap-y-12">
+          {skillCategories.map((c, ci) => (
+            <div key={c.title} className="reveal">
+              <div className="flex items-baseline justify-between border-b border-white/15 pb-2 mb-5">
+                <h3 className="font-mono text-[11px] uppercase tracking-[0.25em] text-white">
+                  <span className="text-celestial-cyan mr-2">{String(ci + 1).padStart(2, '0')}</span>
+                  {c.title}
+                </h3>
+                <span className="text-slate-600 text-sm">{c.kana}</span>
+              </div>
+              <ul className="space-y-4">
+                {c.skills.map((s) => (
+                  <li key={s.name} className="grid grid-cols-[7.5rem_1fr] gap-3">
+                    <span className="font-mono text-[12px] text-slate-100">{s.name}</span>
+                    <span className="text-[13px] font-light leading-relaxed text-slate-400">{s.desc}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Hour>
+  );
+}
+
+// ---------------- IV · Projects ----------------
+
+function ProjectsHour({ active }: { active: number }) {
+  return (
+    <section id="projects" data-hour={3} className="relative px-6 md:px-12 lg:px-20">
+      <div className={`${col} pt-32 pb-8`}>
+        <HourLabel index={3} extra={`${projects.length} time capsules`} />
+        <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Projects</h2>
+        <p className="reveal mt-4 text-sm md:text-base font-light leading-relaxed text-slate-400">
+          Each project is a capsule in orbit around the clock, newest first. Keep scrolling and the next one swings to the front.
+        </p>
+        <ol className="reveal mt-8 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-[0.15em]">
+          {projects.map((p, i) => (
+            <li key={p.id} className={i === active ? 'text-white' : 'text-slate-600'}>
+              <span className={i === active ? 'text-celestial-cyan' : ''}>{String(i + 1).padStart(2, '0')}</span> {p.name}
+            </li>
+          ))}
+        </ol>
+      </div>
+      {projects.map((p, i) => (
+        <ProjectCapsule key={p.id} index={i} />
+      ))}
+    </section>
+  );
+}
+
+function ProjectCapsule({ index }: { index: number }) {
+  const p = projects[index];
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    // only the small-screen layout shows the image in the page; desktop shows it on the 3D capsule
+    if (window.innerWidth < 1024) setSrc(projectCoverUrl(p, index, projects.length));
+  }, [p, index]);
+  return (
+    <article data-project={index} className="min-h-screen flex items-center py-24">
+      <div className={col}>
+        <div className="reveal flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">
+          <span className="text-celestial-cyan">
+            {String(index + 1).padStart(2, '0')} / {String(projects.length).padStart(2, '0')}
+          </span>
+          <span>{p.badge}</span>
+          <span className="text-slate-300">● {p.status}</span>
+        </div>
+        {src && (
+          <img src={src} alt={`${p.name} preview`} loading="lazy" className="mt-6 w-full aspect-[16/10] object-cover border border-white/15 lg:hidden" />
+        )}
+        <h3 className="reveal mt-5 font-sans font-black uppercase tracking-tight text-white text-4xl md:text-5xl leading-[0.95]">{p.name}</h3>
+        <p className="reveal mt-3 font-mono text-[12px] tracking-[0.05em] text-slate-400">{p.type}</p>
+        <p className="reveal mt-6 text-[15px] md:text-base font-light leading-relaxed text-slate-200">{p.desc}</p>
+        <div className="reveal mt-6 border-l border-white/15 pl-4">
+          <span className="font-mono text-[10px] uppercase tracking-[0.25em] text-slate-500">The problem</span>
+          <p className="mt-1 text-sm font-light leading-relaxed text-slate-400">{p.problem}</p>
+        </div>
+        <ul className="reveal mt-6 space-y-2.5">
+          {p.features.map((f) => (
+            <li key={f} className="flex gap-3 text-sm font-light leading-relaxed text-slate-300">
+              <span className="mt-2 h-px w-3 shrink-0 bg-celestial-cyan" />
+              {f}
+            </li>
+          ))}
+        </ul>
+        <dl className="reveal mt-8 grid grid-cols-2 gap-6 font-mono text-[11px]">
+          <Fact k="role" v={p.role} />
+          <Fact k="built_for" v={p.scope} />
+        </dl>
+        <p className="reveal mt-6 font-mono text-[11px] leading-loose text-slate-500">
+          <span className="text-slate-600 uppercase tracking-[0.2em] mr-2">stack</span>
+          {p.tech.map((t, i) => (
+            <span key={t}>
+              <span className="text-slate-300">{t}</span>
+              {i < p.tech.length - 1 && <span className="mx-2 text-slate-700">·</span>}
+            </span>
+          ))}
+        </p>
+      </div>
+    </article>
+  );
+}
+
+// ---------------- V · Experience ----------------
+
+function Timeline({ children }: { children: ReactNode }) {
+  return <ol className="relative mt-12 space-y-14 border-l border-white/10 pl-8">{children}</ol>;
+}
+
+function Entry({ hash, kind, time, title, org, children }: { hash: string; kind: string; time: string; title: string; org: string; children?: ReactNode }) {
+  return (
+    <li className="reveal relative">
+      <span className="absolute -left-[37px] top-1 h-2.5 w-2.5 rounded-full border border-celestial-cyan bg-anime-black" />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500">
+        <span className="normal-case tracking-[0.1em] text-celestial-cyan">commit {hash}</span>
+        <span>{kind}</span>
+        <span className="text-slate-300">{time}</span>
+      </div>
+      <h3 className="mt-2 font-sans text-xl md:text-2xl font-bold text-white">{title}</h3>
+      <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.15em] text-slate-400">{org}</p>
+      {children}
+    </li>
+  );
+}
+
+function ExperienceHour() {
+  return (
+    <Hour id="experience" index={4} className="py-32 flex items-center">
+      <div className={col}>
+        <HourLabel index={4} extra="transaction log" />
+        <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Experience</h2>
+        <p className="reveal mt-4 text-sm md:text-base font-light leading-relaxed text-slate-400">Development work and leadership, newest commit first.</p>
+        <Timeline>
+          {experiences.map((e) => (
+            <Entry key={e.role} hash={commitHash(e.role + e.org)} kind={e.kind} time={e.time} title={e.role} org={e.org}>
+              <p className="mt-3 text-sm md:text-[15px] font-light leading-relaxed text-slate-300">{e.desc}</p>
+              <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.15em] text-slate-500">{e.tags.join('  ·  ')}</p>
+            </Entry>
+          ))}
+        </Timeline>
+      </div>
+    </Hour>
+  );
+}
+
+// ---------------- VI · Education ----------------
+
+function EducationHour() {
+  return (
+    <Hour id="education" index={5} className="py-32 flex items-center">
+      <div className={col}>
+        <HourLabel index={5} extra="schema history" />
+        <h2 className="reveal font-sans font-black uppercase tracking-tight text-white text-4xl md:text-6xl">Education</h2>
+        <p className="reveal mt-4 text-sm md:text-base font-light leading-relaxed text-slate-400">Where I studied, what I focused on, and credentials earned.</p>
+        <Timeline>
+          {education.map((e) => (
+            <Entry key={e.school} hash={commitHash(e.degree)} kind="education" time={e.time} title={e.degree} org={e.school}>
+              <p className="mt-3 text-sm md:text-[15px] font-light leading-relaxed text-slate-300">Focus: {e.focus}</p>
+              <p className="mt-3 font-mono text-[11px] leading-loose text-slate-400">
+                {e.items.map((it, i) => (
+                  <span key={it}>
+                    {it}
+                    {i < e.items.length - 1 && <span className="mx-2 text-slate-700">·</span>}
+                  </span>
+                ))}
+              </p>
+            </Entry>
+          ))}
+          {credentials.map((c) => (
+            <Entry key={c.name} hash={commitHash(c.name)} kind="credential" time="Verified" title={c.name} org={c.issuer}>
+              <p className="mt-3 text-sm md:text-[15px] font-light leading-relaxed text-slate-300">{c.desc}</p>
+            </Entry>
+          ))}
+        </Timeline>
+      </div>
+    </Hour>
+  );
+}
+
+// ---------------- VII · Contact ----------------
+
+function ContactHour() {
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const data = Object.fromEntries(new FormData(form).entries());
+    setStatus('sending');
+    try {
+      const res = await fetch(contact.formEndpoint, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      setStatus(res.ok ? 'sent' : 'error');
+      if (res.ok) form.reset();
+    } catch {
+      setStatus('error');
+    }
+  };
+  const field = 'w-full bg-transparent border-0 border-b border-white/15 focus:border-celestial-cyan focus:outline-none py-3 text-sm text-white placeholder:text-slate-600 transition-colors';
+  return (
+    <Hour id="contact" index={6} className="pt-[46vh] pb-20 flex flex-col items-center text-center">
+      <div className="w-full max-w-2xl">
+        <div className="flex justify-center">
+          <HourLabel index={6} extra="XII" />
+        </div>
+        <h2 className="reveal font-mono font-light text-white tracking-tight text-[clamp(3rem,9vw,7rem)] leading-none">
+          COMMIT<span className="text-celestial-cyan">;</span>
+        </h2>
+        <p className="reveal mx-auto mt-6 max-w-lg text-base font-light leading-relaxed text-slate-300">{contact.pitch}</p>
+        <a href={`mailto:${contact.email}`} className="reveal mt-8 inline-flex items-center gap-2 font-mono text-sm text-white border-b border-celestial-cyan/60 pb-1 hover:text-celestial-cyan transition-colors">
+          <Mail size={14} /> {contact.email}
+        </a>
+        <ul className="reveal mt-10 flex flex-wrap justify-center gap-x-8 gap-y-3 font-mono text-[11px] uppercase tracking-[0.2em]">
+          {contact.links.map((l) => (
+            <li key={l.name}>
+              <a href={l.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-slate-400 hover:text-white transition-colors">
+                {l.name} <ArrowUpRight size={12} />
+              </a>
+            </li>
+          ))}
+        </ul>
+        <form onSubmit={submit} className="reveal mt-16 grid gap-4 text-left">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <input required name="name" placeholder="Your name" className={field} />
+            <input required type="email" name="email" placeholder="Your email" className={field} />
+          </div>
+          <input required name="subject" placeholder="Subject" className={field} />
+          <textarea required name="message" rows={3} placeholder="Message" className={`${field} resize-none`} />
+          <div className="flex items-center justify-between pt-2">
+            <span className="font-mono text-[11px] text-slate-500">
+              {status === 'sent' ? 'Committed. Thanks, I will reply soon.' : status === 'error' ? 'Could not send. Please email me instead.' : 'BEGIN; INSERT INTO messages ...'}
+            </span>
+            <button disabled={status === 'sending'} className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-anime-black font-mono text-[11px] uppercase tracking-[0.2em] hover:bg-celestial-cyan transition-colors disabled:opacity-50">
+              {status === 'sending' ? 'Sending' : 'Send'} <Send size={12} />
+            </button>
+          </div>
+        </form>
+        <p className="mt-20 font-mono text-[10px] uppercase tracking-[0.25em] text-slate-600">© {new Date().getFullYear()} {hero.name}</p>
+      </div>
+    </Hour>
+  );
+}
