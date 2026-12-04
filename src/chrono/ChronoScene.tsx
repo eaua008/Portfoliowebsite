@@ -234,6 +234,40 @@ function RowRing({ radius, count, depth, reg, onRef, opacity, alt }: { radius: n
   return <primitive object={mesh} ref={onRef} />;
 }
 
+/** Segmented blocks around a circle that slide in and out in a slow wave, like rows being read. */
+function InOutBlocks({ radius, count, depth, material, seed = 1, speed = 0.9 }: { radius: number; count: number; depth: number; material: THREE.Material; seed?: number; speed?: number }) {
+  const mesh = useMemo(() => {
+    const seg = (Math.PI * 2 * radius) / count;
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(seg * 0.78, depth, 0.02), material, count);
+    m.frustumCulled = false;
+    return m;
+  }, [radius, count, depth, material]);
+  const meta = useMemo(() => {
+    const rnd = seeded(seed);
+    // some slots stay empty, some blocks are long records, some short
+    return Array.from({ length: count }, () => ({ on: rnd() > 0.14, len: rnd() < 0.3 ? 1.6 : rnd() < 0.6 ? 1 : 0.6, ph: rnd() * 0.8 }));
+  }, [count, seed]);
+  const o = useMemo(() => new THREE.Object3D(), []);
+  useFrame((st) => {
+    if (!mesh.visible) return;
+    const t = st.clock.elapsedTime * speed;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const mt = meta[i];
+      // two waves travelling around the ring push blocks outward and pull them back in
+      const w = 0.5 + 0.5 * Math.sin(t + i * 0.42 + mt.ph) * Math.cos(t * 0.37 - i * 0.11);
+      const r = radius + (w - 0.5) * depth * 1.6;
+      o.position.set(Math.cos(a) * r, Math.sin(a) * r, 0);
+      o.rotation.set(0, 0, a + Math.PI / 2);
+      o.scale.set(mt.on ? 1 : 0.0001, mt.len * (0.45 + 0.75 * w), 1);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return <primitive object={mesh} />;
+}
+
 function circleLine(radius: number, segments = 160) {
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i <= segments; i++) {
@@ -305,13 +339,15 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
   const layers = useRef<(THREE.Group | null)[]>([]);
   const magicOuter = useRef<THREE.Mesh>(null);
   const magicInner = useRef<THREE.Mesh>(null);
+  const magicBlocks = useRef<THREE.Group>(null);
   const magicMats = useMemo(() => {
     const S = chrono.mobile ? 1024 : 2048;
     const outer = magicRimTexture('CHRONO_DB · SELECT * FROM timeline ORDER BY commit_at DESC · BEGIN · COMMIT · ROLLBACK TO SAVEPOINT', 9, S, { nodes: 12, node: 'diamond', ticks: 360, sigilEvery: 6, arcs: 24, star: 12 });
     const inner = magicInnerTexture(chrono.mobile ? 768 : 1024, 31, 24, 48, 12);
     const m = (map: THREE.Texture, o: number) =>
       reg(new THREE.MeshBasicMaterial({ map, color: CYAN, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), o);
-    return { outer: m(outer, 0.42), inner: m(inner, 0.25) };
+    const blocks = reg(basic(CYAN, 0.35), 0.35);
+    return { outer: m(outer, 0.42), inner: m(inner, 0.25), blocks };
   }, [reg]);
 
   const circles = useMemo(
@@ -461,6 +497,7 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
     // the circle turns slowly on its own and a little more with each hour
     if (magicOuter.current) magicOuter.current.rotation.z = t * 0.025 + smoothHour.current * 0.35;
     if (magicInner.current) magicInner.current.rotation.z = -t * 0.04 - smoothHour.current * 0.5;
+    if (magicBlocks.current) magicBlocks.current.rotation.z = t * 0.015 - smoothHour.current * 0.2;
   });
 
   return (
@@ -479,6 +516,9 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
         <mesh ref={magicInner} material={magicMats.inner} position={[0, 0, -0.04]}>
           <planeGeometry args={[17.2, 17.2]} />
         </mesh>
+        <group ref={magicBlocks}>
+          <InOutBlocks radius={6.05} count={132} depth={0.34} material={magicMats.blocks} seed={5} speed={0.8} />
+        </group>
       </group>
       <group ref={(el) => { layers.current[1] = el; }}>
         <RowRing radius={3.3} count={120} depth={0.2} opacity={0.26} reg={reg} onRef={(g) => { ringA.current = g; }} />
@@ -981,7 +1021,7 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
         const inner = magicInnerTexture(chrono.mobile ? 512 : 768, 77 + i * 13, [12, 9, 15, 6, 18][i % 5], [36, 28, 44, 24, 40][i % 5], [8, 6, 10, 12, 5][i % 5]);
         const mat = (map: THREE.Texture) =>
           new THREE.MeshBasicMaterial({ map, color: CYAN, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-        return { rim: mat(tex), inner: mat(inner), glow: new THREE.MeshBasicMaterial({ map: GLOW_TEX, color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), tex, innerTex: inner };
+        return { rim: mat(tex), inner: mat(inner), blocks: new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), glow: new THREE.MeshBasicMaterial({ map: GLOW_TEX, color: CYAN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), tex, innerTex: inner };
       }),
     [],
   );
@@ -1090,6 +1130,7 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
       const k2 = w * (0.35 + 0.65 * near);
       it.rim.opacity = Math.min(1, k2 * 1.15);
       it.inner.opacity = k2 * 0.7;
+      it.blocks.opacity = k2 * 0.55;
       it.glow.opacity = k2 * 0.12;
     });
     beamLine.visible = beamDash.visible = packetPts.visible = w > 0.01;
@@ -1104,6 +1145,7 @@ function ProjectSpine({ anchors }: { anchors: { current: { key: string; list: TH
         <group key={projects[i].id} ref={(g) => { groups.current[i] = g; }} visible={false}>
           <mesh geometry={geo.rim} material={it.glow} scale={1.25} />
           <mesh ref={(m) => { rims.current[i] = m; }} geometry={geo.rim} material={it.rim} />
+          <InOutBlocks radius={1.1} count={[72, 60, 96, 48, 84][i % 5]} depth={0.07} material={it.blocks} seed={11 + i * 7} speed={0.7 + i * 0.12} />
           <group ref={(g) => { spinners.current[i] = g; }}>
             <mesh geometry={geo.inner} material={it.inner} />
           </group>
