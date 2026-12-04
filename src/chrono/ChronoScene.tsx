@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { chrono, smoothstep } from './state';
@@ -268,18 +268,22 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
     [reg],
   );
 
+  // ticks and gear teeth are instanced: one draw call each instead of one per mesh
   const ticks = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(0.015, 0.14);
-    const geoBig = new THREE.PlaneGeometry(0.035, 0.32);
     const mat = reg(basic(WHITE, 0.6), 0.6);
-    const out: ReactElement[] = [];
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.015, 0.14), mat, 60);
+    const o = new THREE.Object3D();
     for (let i = 0; i < 60; i++) {
       const a = (i / 60) * Math.PI * 2;
       const big = i % 5 === 0;
       const r = big ? 3.62 : 3.7;
-      out.push(<mesh key={i} geometry={big ? geoBig : geo} material={mat} position={[Math.sin(a) * r, Math.cos(a) * r, 0]} rotation={[0, 0, -a]} />);
+      o.position.set(Math.sin(a) * r, Math.cos(a) * r, 0);
+      o.rotation.set(0, 0, -a);
+      o.scale.set(big ? 2.3 : 1, big ? 2.3 : 1, 1);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
     }
-    return out;
+    return <primitive object={m} />;
   }, [reg]);
 
   const numerals = useMemo(() => {
@@ -330,14 +334,17 @@ function Clock({ fader }: { fader: ReturnType<typeof useFader> }) {
   }, [reg]);
 
   const gearTeeth = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(0.06, 0.16);
     const mat = reg(basic(GREY, 0.55), 0.55);
-    const out: ReactElement[] = [];
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.06, 0.16), mat, 48);
+    const o = new THREE.Object3D();
     for (let i = 0; i < 48; i++) {
       const a = (i / 48) * Math.PI * 2;
-      out.push(<mesh key={i} geometry={geo} material={mat} position={[Math.sin(a) * 1.68, Math.cos(a) * 1.68, 0]} rotation={[0, 0, -a]} />);
+      o.position.set(Math.sin(a) * 1.68, Math.cos(a) * 1.68, 0);
+      o.rotation.set(0, 0, -a);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
     }
-    return out;
+    return <primitive object={m} />;
   }, [reg]);
 
   const textRingMat = useMemo(() => {
@@ -576,7 +583,7 @@ function Capsules() {
     const zf = 2;
     const hs = halfSize(zf, aspect);
     const r = 3.4;
-    const cx = hs.w * 0.66;
+    const cx = hs.w * 0.6;
     const n = projects.length;
     items.forEach((it, i) => {
       const g = groups.current[i];
@@ -593,7 +600,7 @@ function Capsules() {
       it.glass.opacity = w * 0.05;
       it.edge.opacity = w * (0.15 + 0.45 * front);
       it.base.opacity = w * 0.5 * front;
-      const sc = 0.82 + 0.18 * front;
+      const sc = (0.82 + 0.18 * front) * 0.86;
       g.scale.setScalar(sc);
     });
   });
@@ -718,7 +725,7 @@ export default function ChronoScene() {
     <Canvas
       className="!fixed inset-0"
       style={{ position: 'fixed', inset: 0 }}
-      dpr={[1, 1.75]}
+      dpr={[1, 1.5]}
       gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
       camera={{ position: [0, 0, CAM_Z], fov: FOV, near: 0.1, far: 200 }}
       onCreated={({ gl }) => gl.setClearColor('#050507')}

@@ -264,12 +264,6 @@ html.lenis body {
 }
 
 .chrono [data-content] {
-  transform-style: preserve-3d;
   backface-visibility: hidden;
 }
 
-/* content layers fade out under the top bar and above the bottom HUD */
-.chrono-scene {
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 56px, #000 130px, #000 calc(100% - 110px), transparent calc(100% - 52px));
-  mask-image: linear-gradient(180deg, transparent 0, transparent 56px, #000 130px, #000 calc(100% - 110px), transparent calc(100% - 52px));
-}

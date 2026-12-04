@@ -1,9 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Lenis from 'lenis';
 import { ArrowDown, ArrowUpRight, Mail, Send } from 'lucide-react';
 import { chrono, smoothstep } from './state';
 import { about, commitHash, contact, credentials, education, experiences, hero, hours, projects, skillCategories } from './content';
 import { projectCoverUrl } from './covers';
+import { HangingChain, TechFrame, VerticalJapaneseText } from '../components/AbstractElements';
+import portraitImg from '../assets/images/portrait.jpg';
 
 const ChronoScene = lazy(() => import('./ChronoScene'));
 
@@ -94,7 +96,7 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
         const ee = easeOut(e);
         const xx = easeIn(x);
         const op = ee * (1 - xx);
-        const visible = op > 0.005;
+        const visible = op > 0.01;
         sc.el.style.visibility = visible ? 'visible' : 'hidden';
         sc.el.style.pointerEvents = op > 0.6 ? 'auto' : 'none';
         if (!visible) {
@@ -108,16 +110,14 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
           sc.entered = true;
           sc.content.classList.add('is-in');
         }
-        const ry0 = sc.center ? 0 : 5 * m;
-        const z = (-1100 * (1 - ee) + 520 * xx) * m;
-        const ry = ry0 + (sc.center ? 0 : 26 * (1 - ee) - 24 * xx) * m;
-        const rx = sc.center ? 10 * (1 - ee) : 0;
-        const tx = (sc.center ? 0 : 140 * (1 - ee) - 110 * xx) * m;
-        const ty = sc.baseY - r + 50 * (1 - ee) - 70 * xx;
-        sc.content.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
-        sc.content.style.opacity = op.toFixed(3);
-        const blur = 10 * (1 - ee) + 6 * xx;
-        sc.content.style.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : '';
+        // Sections ride an orbit around the clock: they swing in from the right side of the
+        // world, settle facing you, and swing out to the left as the clock turns to the next hour.
+        const R = (chrono.mobile ? 900 : 1500);
+        const theta = (62 * (1 - ee) - 62 * xx) * (chrono.mobile ? 0.7 : 1);
+        const lift = sc.baseY - r + 30 * (1 - ee) - 30 * xx;
+        const settle = sc.center ? 0 : 3 * m;
+        sc.content.style.transform = `translate3d(0, ${lift.toFixed(1)}px, ${(-R).toFixed(0)}px) rotateY(${(theta + settle).toFixed(2)}deg) translate3d(0, 0, ${R.toFixed(0)}px)`;
+        sc.content.style.opacity = Math.min(1, op * 1.15).toFixed(3);
       });
 
       // clock time follows the scenes: it turns as one scene leaves and the next arrives
@@ -178,18 +178,13 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
       {/* Soft shading so text stays readable over the scene. No panels, just light falloff. */}
       <div className="chrono-shade pointer-events-none fixed inset-0 z-[1]" />
       <div className="chrono-grain pointer-events-none fixed inset-0 z-[2]" />
+      {/* soft edges so moving text fades under the top bar and above the bottom HUD */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-28 bg-gradient-to-b from-anime-black via-anime-black/80 to-transparent" />
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-28 bg-gradient-to-t from-anime-black via-anime-black/80 to-transparent" />
 
       <Hud active={active} goTo={goTo} onSwitch2D={onSwitch2D} />
 
-      <main className="relative z-10">
-        <HeroHour goTo={goTo} />
-        <AboutHour />
-        <SkillsHour />
-        <ProjectsHour active={activeProject} />
-        <ExperienceHour />
-        <EducationHour />
-        <ContactHour />
-      </main>
+      <Sections goTo={goTo} activeProject={activeProject} />
       <div ref={spacerRef} aria-hidden="true" />
 
       {active < hours.length - 1 && (
@@ -206,6 +201,21 @@ export default function ChronoPortfolio({ onSwitch2D }: Props) {
     </div>
   );
 }
+
+// Sections re-render only when the front project changes, never on hour changes.
+const Sections = memo(function Sections({ goTo, activeProject }: { goTo: (id: string) => void; activeProject: number }) {
+  return (
+    <main className="relative z-10">
+      <HeroHour goTo={goTo} />
+      <AboutHour />
+      <SkillsHour />
+      <ProjectsHour active={activeProject} />
+      <ExperienceHour />
+      <EducationHour />
+      <ContactHour />
+    </main>
+  );
+});
 
 // ---------------- HUD ----------------
 
@@ -310,9 +320,9 @@ function Scene({ id, hour, project, center, children, className = '' }: { id?: s
       data-id={id}
       data-align={center ? 'center' : 'left'}
       className="chrono-scene fixed inset-0 z-10 overflow-hidden"
-      style={{ perspective: '1600px', visibility: 'hidden' }}
+      style={{ perspective: '1800px', visibility: 'hidden' }}
     >
-      <div data-content className={`absolute inset-x-0 top-0 px-6 md:px-12 lg:px-20 py-28 will-change-transform ${center ? 'origin-center' : 'origin-left'} ${className}`}>
+      <div data-content className={`absolute inset-x-0 top-0 px-6 md:px-12 lg:px-20 py-28 ${className}`} style={{ willChange: 'transform, opacity' }}>
         {children}
       </div>
     </section>
@@ -329,12 +339,44 @@ function Hour({ id, index, children, className = '' }: { id: string; index: numb
 
 const col = 'w-full lg:max-w-[min(46vw,640px)]';
 
+
+/** The portrait in the anime editorial frame from the live site, hung on chains in front of the clock. */
+function Portrait({ className = '', size = 280 }: { className?: string; size?: number }) {
+  return (
+    <div className={`select-none ${className}`} style={{ width: size }}>
+      <HangingChain className="absolute left-[18%] bottom-full -translate-x-1/2" linksCount={14} opacity="opacity-40" />
+      <HangingChain className="absolute left-[82%] bottom-full -translate-x-1/2" linksCount={18} opacity="opacity-30" />
+      <div className="absolute -z-10 left-1/2 top-1/2 h-[118%] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-celestial-cyan/15 animate-spin" style={{ animationDuration: '40s' }} />
+      <div className="relative aspect-[3/4] w-full border border-white/15 bg-[#0c0d12]/70 p-3">
+        <TechFrame className="inset-0" label="PORTRAIT_STAGE // 0xAF" />
+        <div className="absolute -left-1.5 -top-1.5 h-3 w-3 border-l border-t border-celestial-cyan" />
+        <div className="absolute -bottom-1.5 -right-1.5 h-3 w-3 border-b border-r border-celestial-cyan" />
+        <div className="relative h-full w-full overflow-hidden border border-dashed border-white/5 bg-anime-black">
+          <img src={portraitImg} alt="Eijkim Maulit" className="h-full w-full object-cover" />
+          <div className="absolute left-1/2 top-4 h-4 w-px -translate-x-1/2 bg-white/30" />
+          <div className="absolute bottom-4 left-1/2 h-4 w-px -translate-x-1/2 bg-white/30" />
+          <div className="absolute left-4 top-1/2 h-px w-4 -translate-y-1/2 bg-white/30" />
+          <div className="absolute right-4 top-1/2 h-px w-4 -translate-y-1/2 bg-white/30" />
+          <div className="absolute left-3 top-2 font-mono text-[7px] text-white/50">SYS_COORDS // x:294 y:402</div>
+          <div className="absolute bottom-2 right-3 font-mono text-[7px] text-white/50">SIZE_REQS // 3:4 ASPECT</div>
+        </div>
+      </div>
+      <div className="pointer-events-none absolute -right-6 top-[18%] font-mono text-[8px] uppercase tracking-widest text-slate-500 [writing-mode:vertical-rl]">
+        FACIAL_REGISTRY_VERIFIED // ID_9402
+      </div>
+      <VerticalJapaneseText text="データベース構造" className="absolute -left-14 top-0 text-[40px]" opacity="opacity-[0.06]" />
+    </div>
+  );
+}
+
 // ---------------- I · Origin ----------------
 
 function HeroHour({ goTo }: { goTo: (id: string) => void }) {
   return (
     <Hour id="hero" index={0}>
+      <Portrait className="hidden lg:block absolute top-1/2 -translate-y-1/2 left-[calc(77.5%-140px)]" />
       <div className={col}>
+        <Portrait className="relative lg:hidden mb-10 mt-16" size={170} />
         <HourLabel index={0} />
         <p className="reveal font-mono text-[11px] uppercase tracking-[0.3em] text-slate-400 mb-5">
           {hero.tag} <span className="text-slate-600 mx-2">/</span> {hero.focus}
