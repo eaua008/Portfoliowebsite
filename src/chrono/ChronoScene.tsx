@@ -649,7 +649,6 @@ function Ripple({ fader }: { fader: ReturnType<typeof useFader> }) {
 
 /** Glass "time capsules" orbiting during the projects hour, each showing the project image. */
 function Capsules() {
-  const { size } = useThree();
   const groups = useRef<(THREE.Group | null)[]>([]);
   const smoothP = useRef(0);
   const smoothH = useRef(0);
@@ -678,42 +677,48 @@ function Capsules() {
 
   useEffect(() => () => items.forEach((it) => it.image.map?.dispose()), [items]);
 
-  useFrame((_, dt) => {
-    smoothP.current = THREE.MathUtils.damp(smoothP.current, chrono.project, 5, dt);
+  const camLocal = useMemo(() => new THREE.Vector3(), []);
+  const holder = useRef<THREE.Group>(null);
+
+  useFrame((st, dt) => {
+    // slower easing so you can watch each image swing around the clock to the front
+    smoothP.current = THREE.MathUtils.damp(smoothP.current, chrono.project, 1.8, dt);
     smoothH.current = THREE.MathUtils.damp(smoothH.current, chrono.hour, 5, dt);
     const h = smoothH.current;
     const w = chrono.mobile ? 0 : smoothstep(2.45, 2.95, h) * (1 - smoothstep(3.6, 3.95, h));
-    const aspect = size.width / size.height;
-    const zf = 2;
-    const hs = halfSize(zf, aspect);
-    const r = 3.4;
-    const cx = (0.56 - 2 * chrono.shift) * hs.w;
+    // which side of the clock the camera is on (in the clock's own space)
+    if (holder.current) {
+      camLocal.copy(st.camera.position);
+      holder.current.worldToLocal(camLocal);
+    }
+    const camAz = Math.atan2(camLocal.x, camLocal.z);
+    const R = 6.2; // orbit radius: just outside the clock's magic circle
     const n = projects.length;
     items.forEach((it, i) => {
       const g = groups.current[i];
       if (!g) return;
+      // the images sit on a ring around the clock; the current project is on the camera's side
       const a = ((i - smoothP.current) / n) * Math.PI * 2;
+      const th = camAz + a;
       g.visible = w > 0.01;
-      // enter from below as the hour arrives
-      const rise = (1 - w) * -3;
-      g.position.set(cx + Math.sin(a) * r, rise + Math.sin(a * 2) * 0.12, zf - r + Math.cos(a) * r);
-      g.rotation.set(0, a * 0.9, 0);
-      const front = Math.pow((Math.cos(a) + 1) / 2, 4);
+      const rise = (1 - w) * -4;
+      g.position.set(Math.sin(th) * R, 0.9 + rise + Math.sin(a) * 0.35, Math.cos(th) * R);
+      // keep facing outward from the clock, so it turns as it travels around
+      g.rotation.set(0, th, 0);
+      const front = Math.pow((Math.cos(a) + 1) / 2, 3);
       // step aside while this project's photos are open on the right
       open.current[i] = THREE.MathUtils.damp(open.current[i] ?? 0, chrono.openProjects[i] ? 1 : 0, 6, dt);
-      const k = w * (0.12 + 0.88 * front) * (1 - open.current[i]);
-      it.image.opacity = k;
       const keep = 1 - open.current[i];
+      it.image.opacity = w * (0.1 + 0.9 * front) * keep;
       it.glass.opacity = w * 0.05 * keep;
-      it.edge.opacity = w * (0.15 + 0.45 * front) * keep;
+      it.edge.opacity = w * (0.2 + 0.5 * front) * keep;
       it.base.opacity = w * 0.5 * front * keep;
-      const sc = (0.82 + 0.18 * front) * 0.86;
-      g.scale.setScalar(sc);
+      g.scale.setScalar(0.5 + 0.14 * front);
     });
   });
 
   return (
-    <group>
+    <group ref={holder}>
       {items.map((it, i) => (
         <group key={projects[i].id} ref={(g) => { groups.current[i] = g; }}>
           <mesh material={it.glass} position={[0, 0, -0.07]}>
@@ -1523,7 +1528,6 @@ function World() {
       clockDrift.current = THREE.MathUtils.damp(clockDrift.current, step, 1.4, dt);
       const right = clockDrift.current * (chrono.mobile ? 0.4 : 0.8);
       clockRig.current.position.set(Math.cos(shot.az) * right, -drop, -Math.sin(shot.az) * right);
-      clockRig.current.rotation.z = -clockDrift.current * 0.12;
     }
     void target;
 
@@ -1572,6 +1576,7 @@ function World() {
         <Scanner fader={fader} />
         <HalftonePortrait />
         <Ripple fader={fader} />
+        <Capsules />
       </group>
       <ProjectSpine anchors={anchors} />
       <group ref={rig}>
@@ -1579,7 +1584,6 @@ function World() {
           <Haze />
           <ShootingStar />
           <Dust count={chrono.mobile ? 40 : 90} />
-          <Capsules />
         </group>
       </group>
     </>
