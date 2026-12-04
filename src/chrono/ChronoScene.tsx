@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { chrono, smoothstep } from './state';
 import { projects, commitHash } from './content';
 import { projectCover } from './covers';
+import portraitImg from '../assets/images/portrait.jpg';
 
 // CHRONO_DB: a database built like an astronomical clock, floating in a monochrome void.
 // Rings are table rows, numerals carry commit hashes, the core is a B-tree, and thin
@@ -200,11 +201,11 @@ function Haze() {
   });
   return (
     <group ref={ref} position={[0, 0, -45]}>
-      <mesh position={[18, 6, 0]} scale={60}>
+      <mesh position={[18, 6, 0]} scale={44}>
         <planeGeometry />
         <meshBasicMaterial map={a} transparent opacity={0.5} depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
-      <mesh position={[-22, -10, -5]} scale={70}>
+      <mesh position={[-22, -10, -5]} scale={48}>
         <planeGeometry />
         <meshBasicMaterial map={b} transparent opacity={0.4} depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
@@ -640,6 +641,219 @@ function Travel() {
   return null;
 }
 
+
+// ---------- portrait: a halftone manga print in a tilted glass frame ----------
+
+const halftoneShader = {
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: /* glsl */ `
+    varying vec2 vUv;
+    uniform sampler2D uMap;
+    uniform float uTime, uGlitch, uOpacity;
+    float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+    float hash(float n) { return fract(sin(n) * 43758.5453); }
+    float ink(vec2 uv) {
+      float l = luma(texture2D(uMap, uv).rgb);
+      l = clamp((l - 0.02) * 1.75, 0.0, 1.0);
+      vec2 g = mat2(0.707, -0.707, 0.707, 0.707) * (uv * vec2(78.0, 104.0));
+      vec2 cell = fract(g) - 0.5;
+      float dotR = sqrt(1.0 - l) * 0.62;
+      float paper = 1.0 - smoothstep(dotR, dotR - 0.08, length(cell));
+      paper = l < 0.2 ? 0.0 : paper;
+      paper = l > 0.84 ? 1.0 : paper;
+      return paper;
+    }
+    void main() {
+      vec2 uv = vUv;
+      float band = floor(uv.y * 30.0 + floor(uTime * 12.0));
+      uv.x += (hash(band) - 0.5) * 0.07 * uGlitch * step(0.72, hash(band * 3.1));
+      float split = 0.004 + 0.018 * uGlitch;
+      float r = ink(uv + vec2(split, 0.0));
+      float g = ink(uv);
+      float b = ink(uv - vec2(split, 0.0));
+      vec3 paperCol = vec3(0.95, 0.95, 0.93);
+      vec3 inkCol = vec3(0.02, 0.02, 0.03);
+      vec3 col = mix(inkCol, paperCol, g);
+      col = mix(col, vec3(0.82, 0.97, 1.0), clamp(b - g, 0.0, 1.0) * 0.9);
+      col = mix(col, vec3(0.92, 0.3, 0.32), clamp(r - g, 0.0, 1.0) * 0.85);
+      gl_FragColor = vec4(col, uOpacity);
+    }
+  `,
+};
+
+function HalftonePortrait() {
+  const group = useRef<THREE.Group>(null);
+  const smooth = useRef(0);
+  const glitch = useRef(0);
+  const { mat, frameMat, edgeMat, glassMat } = useMemo(() => {
+    const tex = new THREE.TextureLoader().load(portraitImg);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.ShaderMaterial({
+      ...halftoneShader,
+      uniforms: { uMap: { value: tex }, uTime: { value: 0 }, uGlitch: { value: 0 }, uOpacity: { value: 1 } },
+      transparent: true,
+      depthWrite: false,
+    });
+    return {
+      mat,
+      frameMat: new THREE.MeshBasicMaterial({ color: '#e8eef2', transparent: true, opacity: 0.9, depthWrite: false }),
+      edgeMat: new THREE.LineBasicMaterial({ color: WHITE, transparent: true, opacity: 0.5, depthWrite: false }),
+      glassMat: new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.06, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    };
+  }, []);
+  const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(3.5, 4.5, 0.08)), []);
+
+  useFrame((st, dt) => {
+    const t = st.clock.elapsedTime;
+    smooth.current = THREE.MathUtils.damp(smooth.current, chrono.hour, 4, dt);
+    // visible during the first hour, slides away as the clock turns to II
+    const w = 1 - smoothstep(0.15, 0.7, smooth.current);
+    const pulse = Math.max(0, Math.sin(t * 0.8) - 0.97) * 14;
+    glitch.current = THREE.MathUtils.damp(glitch.current, Math.min(1, Math.abs(chrono.velocity) / 30 + pulse), 8, dt);
+    mat.uniforms.uTime.value = t;
+    mat.uniforms.uGlitch.value = glitch.current;
+    mat.uniforms.uOpacity.value = w;
+    frameMat.opacity = 0.9 * w;
+    edgeMat.opacity = 0.5 * w;
+    glassMat.opacity = 0.06 * w;
+    if (group.current) {
+      group.current.visible = w > 0.01;
+      group.current.position.set(0, Math.sin(t * 0.6) * 0.08 - (1 - w) * 1.5, 0.9);
+      group.current.rotation.set(0.04 + Math.sin(t * 0.35) * 0.02, 0.22 + Math.sin(t * 0.4) * 0.05, -0.05);
+    }
+  });
+
+  return (
+    <group ref={group} scale={0.78}>
+      {/* white print frame, offset like a photo mounted in glass */}
+      <mesh material={frameMat} position={[0.2, -0.22, -0.06]}>
+        <planeGeometry args={[3.25, 4.25]} />
+      </mesh>
+      <mesh material={mat}>
+        <planeGeometry args={[3, 4]} />
+      </mesh>
+      {/* glass slab */}
+      <mesh material={glassMat} position={[0.05, 0.05, 0.12]}>
+        <planeGeometry args={[3.5, 4.5]} />
+      </mesh>
+      <lineSegments geometry={edges} material={edgeMat} position={[0.05, 0.05, 0.12]} />
+    </group>
+  );
+}
+
+// ---------- calm ambient effects ----------
+
+/** A soft light wedge that sweeps around the clock face like a scanner reading the rows. */
+function Scanner({ fader }: { fader: ReturnType<typeof useFader> }) {
+  const ref = useRef<THREE.Mesh>(null);
+  const mat = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 4;
+    const g = c.getContext('2d')!;
+    const grd = g.createLinearGradient(0, 0, 256, 0);
+    grd.addColorStop(0, 'rgba(209,247,255,0)');
+    grd.addColorStop(1, 'rgba(209,247,255,1)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 256, 4);
+    const tex = new THREE.CanvasTexture(c);
+    return fader.reg(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 0.09);
+  }, [fader]);
+  useFrame((s) => {
+    if (ref.current) ref.current.rotation.z = -s.clock.elapsedTime * 0.35;
+  });
+  return (
+    <mesh ref={ref} material={mat}>
+      <ringGeometry args={[0.4, 4.0, 48, 1, 0, 0.7]} />
+    </mesh>
+  );
+}
+
+/** A few dust motes close to the camera that drift slowly, giving depth without noise. */
+function Dust({ count }: { count: number }) {
+  const ref = useRef<THREE.Points>(null);
+  const geo = useMemo(() => {
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 18;
+      pos[i * 3 + 1] = (Math.random() - 0.5) * 11;
+      pos[i * 3 + 2] = 1 + Math.random() * 6;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    return g;
+  }, [count]);
+  const mat = useMemo(() => new THREE.PointsMaterial({ size: 0.05, map: dotTexture(), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, color: WHITE }), []);
+  useFrame((s) => {
+    if (!ref.current) return;
+    const t = s.clock.elapsedTime;
+    ref.current.position.y = Math.sin(t * 0.05) * 0.6 + chrono.scroll * 0.0008;
+    ref.current.position.x = Math.sin(t * 0.03) * 0.8;
+  });
+  return <points ref={ref} geometry={geo} material={mat} />;
+}
+
+/** Now and then a thin shooting star crosses far behind the clock. */
+function ShootingStar() {
+  const ref = useRef<THREE.Mesh>(null);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: WHITE, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), []);
+  const next = useRef(4);
+  const from = useRef(new THREE.Vector3());
+  const dir = useRef(new THREE.Vector3());
+  const start = useRef(-10);
+  useFrame((s) => {
+    const t = s.clock.elapsedTime;
+    if (t > next.current) {
+      start.current = t;
+      next.current = t + 7 + Math.random() * 9;
+      from.current.set(-25 + Math.random() * 30, 8 + Math.random() * 8, -35);
+      dir.current.set(1, -0.45 - Math.random() * 0.3, 0).normalize();
+    }
+    const k = (t - start.current) / 1.1;
+    if (!ref.current) return;
+    if (k < 0 || k > 1) {
+      ref.current.visible = false;
+      return;
+    }
+    ref.current.visible = true;
+    ref.current.position.copy(from.current).addScaledVector(dir.current, k * 26);
+    ref.current.rotation.z = Math.atan2(dir.current.y, dir.current.x);
+    mat.opacity = Math.sin(k * Math.PI) * 0.7;
+  });
+  return (
+    <mesh ref={ref} material={mat} visible={false}>
+      <planeGeometry args={[4, 0.03]} />
+    </mesh>
+  );
+}
+
+/** Drops the render resolution on slow devices so scrolling stays smooth. */
+function AdaptiveQuality() {
+  const { setDpr } = useThree();
+  const acc = useRef({ t: 0, n: 0, level: 2 });
+  const levels = [1, 1.25, Math.min(1.5, window.devicePixelRatio || 1)];
+  useFrame((_, dt) => {
+    const a = acc.current;
+    a.t += dt;
+    a.n++;
+    if (a.t < 1.5) return;
+    const fps = a.n / a.t;
+    a.t = 0;
+    a.n = 0;
+    if (fps < 48 && a.level > 0) {
+      a.level--;
+      setDpr(levels[a.level]);
+    } else if (fps > 58 && a.level < levels.length - 1) {
+      a.level++;
+      setDpr(levels[a.level]);
+    }
+  });
+  return null;
+}
+
 function World() {
   const { size } = useThree();
   const clockGroup = useRef<THREE.Group>(null);
@@ -702,7 +916,10 @@ function World() {
 
   return (
     <>
+      <AdaptiveQuality />
       <Haze />
+      <ShootingStar />
+      <Dust count={chrono.mobile ? 40 : 90} />
       <Travel />
       <Stars count={chrono.mobile ? 900 : 1800} />
       <group ref={relicsGroup}>
@@ -710,6 +927,8 @@ function World() {
       </group>
       <group ref={clockGroup}>
         <Clock fader={fader} />
+        <Scanner fader={fader} />
+        <HalftonePortrait />
         <Ripple fader={fader} />
       </group>
       <group ref={timeline}>
@@ -725,8 +944,8 @@ export default function ChronoScene() {
     <Canvas
       className="!fixed inset-0"
       style={{ position: 'fixed', inset: 0 }}
-      dpr={[1, 1.5]}
-      gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
+      dpr={Math.min(1.5, window.devicePixelRatio || 1)}
+      gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
       camera={{ position: [0, 0, CAM_Z], fov: FOV, near: 0.1, far: 200 }}
       onCreated={({ gl }) => gl.setClearColor('#050507')}
     >

@@ -4,8 +4,7 @@ import { ArrowDown, ArrowUpRight, Mail, Send } from 'lucide-react';
 import { chrono, smoothstep } from './state';
 import { about, commitHash, contact, credentials, education, experiences, hero, hours, projects, skillCategories } from './content';
 import { projectCoverUrl } from './covers';
-import { HangingChain, TechFrame, VerticalJapaneseText } from '../components/AbstractElements';
-import portraitImg from '../assets/images/portrait.jpg';
+import { VerticalJapaneseText } from '../components/AbstractElements';
 
 const ChronoScene = lazy(() => import('./ChronoScene'));
 
@@ -340,31 +339,28 @@ function Hour({ id, index, children, className = '' }: { id: string; index: numb
 const col = 'w-full lg:max-w-[min(46vw,640px)]';
 
 
-/** The portrait in the anime editorial frame from the live site, hung on chains in front of the clock. */
-function Portrait({ className = '', size = 280 }: { className?: string; size?: number }) {
+/** Glass panels and labels that float over the halftone portrait (the portrait itself is drawn in 3D). */
+function PortraitOverlay() {
   return (
-    <div className={`select-none ${className}`} style={{ width: size }}>
-      <HangingChain className="absolute left-[18%] bottom-full -translate-x-1/2" linksCount={14} opacity="opacity-40" />
-      <HangingChain className="absolute left-[82%] bottom-full -translate-x-1/2" linksCount={18} opacity="opacity-30" />
-      <div className="absolute -z-10 left-1/2 top-1/2 h-[118%] aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-celestial-cyan/15 animate-spin" style={{ animationDuration: '40s' }} />
-      <div className="relative aspect-[3/4] w-full border border-white/15 bg-[#0c0d12]/70 p-3">
-        <TechFrame className="inset-0" label="PORTRAIT_STAGE // 0xAF" />
-        <div className="absolute -left-1.5 -top-1.5 h-3 w-3 border-l border-t border-celestial-cyan" />
-        <div className="absolute -bottom-1.5 -right-1.5 h-3 w-3 border-b border-r border-celestial-cyan" />
-        <div className="relative h-full w-full overflow-hidden border border-dashed border-white/5 bg-anime-black">
-          <img src={portraitImg} alt="Eijkim Maulit" className="h-full w-full object-cover" />
-          <div className="absolute left-1/2 top-4 h-4 w-px -translate-x-1/2 bg-white/30" />
-          <div className="absolute bottom-4 left-1/2 h-4 w-px -translate-x-1/2 bg-white/30" />
-          <div className="absolute left-4 top-1/2 h-px w-4 -translate-y-1/2 bg-white/30" />
-          <div className="absolute right-4 top-1/2 h-px w-4 -translate-y-1/2 bg-white/30" />
-          <div className="absolute left-3 top-2 font-mono text-[7px] text-white/50">SYS_COORDS // x:294 y:402</div>
-          <div className="absolute bottom-2 right-3 font-mono text-[7px] text-white/50">SIZE_REQS // 3:4 ASPECT</div>
+    <div className="pointer-events-none absolute inset-0 hidden lg:block select-none">
+      <div className="absolute top-[22%] left-[calc(77.5%+10px)] font-mono text-[15px] tracking-[0.6em] text-white/70">CODE 01</div>
+      <div className="absolute top-[50%] left-[calc(77.5%-270px)] w-[230px] border border-white/15 bg-white/[0.05] p-3 shadow-[0_10px_40px_rgba(0,0,0,0.5)]">
+        <div className="mb-2 flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.2em] text-slate-400">
+          <span>profile_row // 01</span>
+          <span className="text-celestial-cyan">● live</span>
         </div>
+        <p className="font-sans text-[13px] font-bold leading-snug text-white">{hero.name}</p>
+        <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-300">
+          {hero.role} · {hero.sub}
+        </p>
+        <p className="mt-2 font-mono text-[8px] uppercase tracking-[0.15em] text-slate-500">focus: {hero.focus}</p>
       </div>
-      <div className="pointer-events-none absolute -right-6 top-[18%] font-mono text-[8px] uppercase tracking-widest text-slate-500 [writing-mode:vertical-rl]">
-        FACIAL_REGISTRY_VERIFIED // ID_9402
+      <div className="absolute top-[64%] left-[calc(77.5%+70px)] w-[170px] border border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[8px] uppercase leading-relaxed tracking-[0.15em] text-slate-400">
+        portrait_stage // 0xAF
+        <br />
+        <span className="text-slate-600">halftone · 3:4 · {commitHash('portrait')}</span>
       </div>
-      <VerticalJapaneseText text="データベース構造" className="absolute -left-14 top-0 text-[40px]" opacity="opacity-[0.06]" />
+      <VerticalJapaneseText text="データベース構造" className="absolute top-[18%] left-[calc(77.5%+190px)] text-[34px]" opacity="opacity-[0.07]" />
     </div>
   );
 }
@@ -374,9 +370,10 @@ function Portrait({ className = '', size = 280 }: { className?: string; size?: n
 function HeroHour({ goTo }: { goTo: (id: string) => void }) {
   return (
     <Hour id="hero" index={0}>
-      <Portrait className="hidden lg:block absolute top-1/2 -translate-y-1/2 left-[calc(77.5%-140px)]" />
+      <PortraitOverlay />
       <div className={col}>
-        <Portrait className="relative lg:hidden mb-10 mt-16" size={170} />
+        {/* on phones the 3D portrait sits above the name */}
+        <div className="h-[34vh] lg:hidden" aria-hidden="true" />
         <HourLabel index={0} />
         <p className="reveal font-mono text-[11px] uppercase tracking-[0.3em] text-slate-400 mb-5">
           {hero.tag} <span className="text-slate-600 mx-2">/</span> {hero.focus}
